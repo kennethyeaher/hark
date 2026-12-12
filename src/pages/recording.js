@@ -27,6 +27,9 @@ import { peakBarCount } from '../transcription/jobs.js'
 /** the line the player shows when a recording has no audio on this device */
 export const sampleAudioMessage = 'Audio for sample lectures is not on this device.'
 
+/** longest recording duration that still decodes missing waveform peaks on page open */
+export const maxBackfillPeaksSeconds = 60 * 60
+
 // the real data and audio functions; tests pass fakes through the context
 const defaultServices = {
   getRecording,
@@ -615,7 +618,10 @@ export function renderRecording(
     bar.update(player.getState())
     cleanups.push(unsubscribe, () => player.destroy(), bar.destroy)
 
-    if (!audio.peaks) fillMissingPeaks(audio.blob, bar)
+    // skip decoding very long uploads on open so the tab stays well below the memory limit
+    if (!audio.peaks && recording.durationSeconds <= maxBackfillPeaksSeconds) {
+      fillMissingPeaks(audio.blob, bar)
+    }
   }
 
   /**
