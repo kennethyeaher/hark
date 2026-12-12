@@ -49,7 +49,6 @@ export function renderNotesPanel({ initialBody, onSave, delayMs = autosaveDelayM
         await onSave(body)
         savedBody = body
         status.textContent = field.value === body ? 'Saved' : 'Saving'
-        announce('Note saved')
       } catch (error) {
         status.textContent = 'Not saved'
         announce(`The note could not be saved: ${error.message}`)

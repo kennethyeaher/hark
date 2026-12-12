@@ -20,6 +20,7 @@ describe('renderNotesPanel', () => {
   })
   afterEach(() => {
     vi.useRealTimers()
+    document.body.replaceChildren()
   })
 
   it('shows the saved note in a field labeled My notes', () => {
@@ -32,7 +33,7 @@ describe('renderNotesPanel', () => {
     )
   })
 
-  it('saves 600 ms after typing stops, once, and shows Saving then Saved', async () => {
+  it('saves 600 ms after typing stops, once, and shows Saving then Saved without announcing', async () => {
     const onSave = vi.fn(async () => {})
     const panel = renderNotesPanel({ initialBody: '', onSave })
     const field = panel.element.querySelector('textarea')
@@ -47,19 +48,29 @@ describe('renderNotesPanel', () => {
     expect(onSave).toHaveBeenCalledTimes(1)
     expect(onSave).toHaveBeenCalledWith('Ab')
     expect(status.textContent).toBe('Saved')
+    await vi.advanceTimersByTimeAsync(150)
+    expect(document.getElementById('app-announcer')).toBeNull()
   })
 
-  it('says Not saved when the save fails, and tries again on the next pause', async () => {
+  it('says Not saved and announces when the save fails, and tries again on the next pause', async () => {
     const onSave = vi.fn().mockRejectedValueOnce(new Error('disk full')).mockResolvedValue()
     const panel = renderNotesPanel({ initialBody: '', onSave })
     const field = panel.element.querySelector('textarea')
     type(field, 'First')
     await vi.advanceTimersByTimeAsync(autosaveDelayMs)
     expect(panel.element.querySelector('.notes-status').textContent).toBe('Not saved')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(document.getElementById('app-announcer').textContent).toBe(
+      'The note could not be saved: disk full'
+    )
     type(field, 'First try')
     await vi.advanceTimersByTimeAsync(autosaveDelayMs)
     expect(onSave).toHaveBeenLastCalledWith('First try')
     expect(panel.element.querySelector('.notes-status').textContent).toBe('Saved')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(document.getElementById('app-announcer').textContent).toBe(
+      'The note could not be saved: disk full'
+    )
   })
 
   it('saves a pending change right away on flush, and skips text that did not change', async () => {
