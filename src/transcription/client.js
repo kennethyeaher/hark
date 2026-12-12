@@ -177,5 +177,18 @@ export function createTranscriptionClient() {
     rejectPending(new DOMException('the transcription was cancelled', 'AbortError'))
   }
 
-  return { transcribe, cancel }
+  /**
+   * release the worker when idle so another model worker can load without sharing memory.
+   * @returns {void}
+   */
+  function close() {
+    if (pending) {
+      cancel()
+      return
+    }
+    worker?.terminate()
+    worker = null
+  }
+
+  return { transcribe, cancel, close }
 }

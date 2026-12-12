@@ -22,7 +22,7 @@ import { findMatches } from '../player/find.js'
 import { describeMatchCount, renderTranscriptToolbar } from '../components/transcript-toolbar.js'
 import { buildPeaks } from '../audio/peaks.js'
 import { decodeAudioFile } from '../transcription/decode.js'
-import { peakBarCount } from '../transcription/jobs.js'
+import { peakBarCount, schedulePassageRebuild } from '../transcription/jobs.js'
 
 /** the line the player shows when a recording has no audio on this device */
 export const sampleAudioMessage = 'Audio for sample lectures is not on this device.'
@@ -48,6 +48,7 @@ const defaultServices = {
   buildPeaks,
   readSavedRate,
   saveRate,
+  schedulePassageRebuild,
 }
 
 /**
@@ -307,7 +308,11 @@ export function renderRecording(
     if (hasLeft) return
     const panel = renderNotesPanel({
       initialBody: note?.body ?? '',
-      onSave: (body) => services.saveNote({ recordingId: id, body }),
+      onSave: async (body) => {
+        const saved = await services.saveNote({ recordingId: id, body })
+        services.schedulePassageRebuild?.(id, 'note')
+        return saved
+      },
     })
     slot.removeAttribute('aria-busy')
     slot.replaceChildren(panel.element)
@@ -339,8 +344,15 @@ export function renderRecording(
       recordingId: id,
       getCurrentTime: () => positionSeconds,
       onSeek: seekTo,
-      onSave: (moment) => services.saveMoment(moment),
-      onDelete: (momentId) => services.deleteMoment(momentId),
+      onSave: async (moment) => {
+        const saved = await services.saveMoment(moment)
+        services.schedulePassageRebuild?.(id, 'moment')
+        return saved
+      },
+      onDelete: async (momentId) => {
+        await services.deleteMoment(momentId)
+        services.schedulePassageRebuild?.(id, 'moment')
+      },
       onChange: showMoments,
     })
     slot.removeAttribute('aria-busy')
@@ -468,6 +480,7 @@ export function renderRecording(
           id,
           changes.map((change) => ({ id: segments[change.index].id, text: change.text }))
         )
+        services.schedulePassageRebuild?.(id, 'transcript')
       } catch (error) {
         announce(`The edits could not be saved: ${error.message}`)
         return
