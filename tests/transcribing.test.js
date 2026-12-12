@@ -98,6 +98,8 @@ beforeEach(() => {
 describe('pickCardState', () => {
   it.each([
     [{ status: 'transcribed' }, makeState(), 'done'],
+    [{ status: 'transcribed' }, makeState({ phase: 'summarizing' }), 'running'],
+    [{ status: 'transcribed' }, makeState({ phase: 'indexing' }), 'running'],
     [{ status: 'summarized' }, null, 'done'],
     [{ status: 'failed' }, makeState(), 'failed'],
     [{ status: 'transcribing' }, makeState({ phase: 'done' }), 'done'],
@@ -170,13 +172,49 @@ describe('renderTranscribing while running', () => {
     expect(steps).toEqual([
       'In progress: Downloading model · 34%',
       'Not started: Transcribing audio',
+      'Not started: Writing summary and key points',
+      'Not started: Building search index',
     ])
   })
 
-  it('shows only the two steps that exist in this milestone', () => {
-    const { page } = renderCard({ state: makeState() })
-    const steps = [...page.querySelectorAll('.step')].map((step) => step.textContent)
-    expect(steps).toEqual(['Done: Model loaded · 80 MB, cached', 'In progress: Transcribing audio'])
+  it('shows all four pipeline steps with live summary and search index progress', () => {
+    const { page, push } = renderCard({ state: makeState() })
+    expect([...page.querySelectorAll('.step')].map((step) => step.textContent)).toEqual([
+      'Done: Model loaded · 80 MB, cached',
+      'In progress: Transcribing audio',
+      'Not started: Writing summary and key points',
+      'Not started: Building search index',
+    ])
+
+    push(
+      makeState({
+        phase: 'summarizing',
+        fraction: 1,
+        summaryCompleted: 3,
+        summaryTotal: 9,
+      })
+    )
+    expect([...page.querySelectorAll('.step')].map((step) => step.textContent)).toEqual([
+      'Done: Model loaded · 80 MB, cached',
+      'Done: Transcribing audio',
+      'In progress: Writing summary · part 3 of 9',
+      'Not started: Building search index',
+    ])
+
+    push(
+      makeState({
+        phase: 'indexing',
+        fraction: 1,
+        indexCompleted: 140,
+        indexTotal: 212,
+      })
+    )
+    expect([...page.querySelectorAll('.step')].map((step) => step.textContent)).toEqual([
+      'Done: Model loaded · 80 MB, cached',
+      'Done: Transcribing audio',
+      'Done: Writing summary and key points',
+      'In progress: Building search index · 140 of 212',
+    ])
   })
 
   it('updates in place on live state and keeps focus on Cancel', () => {

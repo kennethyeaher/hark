@@ -62,8 +62,10 @@ async function countSavedSegments(id) {
  * @returns {'waiting' | 'running' | 'done' | 'failed'} the card state
  */
 export function pickCardState(recording, jobState) {
-  if (recording.status === 'transcribed' || recording.status === 'summarized') return 'done'
+  if (recording.status === 'summarized') return 'done'
   if (recording.status === 'failed') return 'failed'
+  if (jobState?.phase === 'summarizing' || jobState?.phase === 'indexing') return 'running'
+  if (recording.status === 'transcribed') return 'done'
   if (jobState?.phase === 'done') return 'done'
   if (jobState?.phase === 'failed') return 'failed'
   if (jobState?.phase === 'downloading' || jobState?.phase === 'transcribing') return 'running'
@@ -109,6 +111,62 @@ export function describeModelStep(jobState, model) {
   }
   const cachedNote = jobState.isModelCached ? ', cached' : ''
   return { text: `Model loaded · ${model.downloadMegabytes} MB${cachedNote}`, isDone: true }
+}
+
+/**
+ * describe the summary step text and state during the pipeline.
+ * @param {{ phase: string, summaryDownloadFraction?: number, summaryCompleted?: number,
+ *   summaryTotal?: number }} jobState live state
+ * @returns {{ text: string, state: 'done' | 'current' | 'pending' }} label and step state
+ */
+export function describeSummaryStep(jobState) {
+  if (jobState.phase === 'indexing' || jobState.phase === 'done') {
+    return { text: 'Writing summary and key points', state: 'done' }
+  }
+  if (jobState.phase !== 'summarizing') {
+    return { text: 'Writing summary and key points', state: 'pending' }
+  }
+  if (jobState.summaryTotal > 0) {
+    return {
+      text: `Writing summary · part ${jobState.summaryCompleted} of ${jobState.summaryTotal}`,
+      state: 'current',
+    }
+  }
+  if (jobState.summaryDownloadFraction > 0 && jobState.summaryDownloadFraction < 1) {
+    return {
+      text: `Loading summary model · ${Math.round(jobState.summaryDownloadFraction * 100)}%`,
+      state: 'current',
+    }
+  }
+  return { text: 'Writing summary and key points', state: 'current' }
+}
+
+/**
+ * describe the search indexing step text and state during the pipeline.
+ * @param {{ phase: string, indexDownloadFraction?: number, indexCompleted?: number,
+ *   indexTotal?: number }} jobState live state
+ * @returns {{ text: string, state: 'done' | 'current' | 'pending' }} label and step state
+ */
+export function describeIndexStep(jobState) {
+  if (jobState.phase === 'done') {
+    return { text: 'Building search index', state: 'done' }
+  }
+  if (jobState.phase !== 'indexing') {
+    return { text: 'Building search index', state: 'pending' }
+  }
+  if (jobState.indexTotal > 0) {
+    return {
+      text: `Building search index · ${jobState.indexCompleted} of ${jobState.indexTotal}`,
+      state: 'current',
+    }
+  }
+  if (jobState.indexDownloadFraction > 0 && jobState.indexDownloadFraction < 1) {
+    return {
+      text: `Loading search model · ${Math.round(jobState.indexDownloadFraction * 100)}%`,
+      state: 'current',
+    }
+  }
+  return { text: 'Building search index', state: 'current' }
 }
 
 /**
@@ -363,17 +421,28 @@ export function renderTranscribing(
       runningParts.timeLeft.textContent = ''
       runningParts.steps.replaceChildren(
         renderStep('Model loaded', 'done'),
-        renderStep('Transcribing audio', 'current')
+        renderStep('Transcribing audio', 'current'),
+        renderStep('Writing summary and key points', 'pending'),
+        renderStep('Building search index', 'pending')
       )
       return
     }
-    const timeLeftText = describeTimeLeft(jobState.remainingSeconds)
+    const isPostProcessing = jobState.phase === 'summarizing' || jobState.phase === 'indexing'
+    const timeLeftText = isPostProcessing ? '' : describeTimeLeft(jobState.remainingSeconds)
     runningParts.timeLeft.textContent = timeLeftText
-    runningParts.bar.setAttribute('aria-valuetext', `${percentValue}%, ${timeLeftText}`)
+    runningParts.bar.setAttribute(
+      'aria-valuetext',
+      timeLeftText ? `${percentValue}%, ${timeLeftText}` : `${percentValue}%`
+    )
     const modelStep = describeModelStep(jobState, model)
+    const transcribeState = isPostProcessing ? 'done' : modelStep.isDone ? 'current' : 'pending'
+    const summaryStep = describeSummaryStep(jobState)
+    const indexStep = describeIndexStep(jobState)
     runningParts.steps.replaceChildren(
       renderStep(modelStep.text, modelStep.isDone ? 'done' : 'current'),
-      renderStep('Transcribing audio', modelStep.isDone ? 'current' : 'pending')
+      renderStep('Transcribing audio', transcribeState),
+      renderStep(summaryStep.text, summaryStep.state),
+      renderStep(indexStep.text, indexStep.state)
     )
 
     // the live box changes once per chunk, so screen readers are not flooded by download events
