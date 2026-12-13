@@ -1,5 +1,6 @@
 import { createElement } from '../lib/dom.js'
 import { describeFocus, restoreFocus } from '../lib/focus.js'
+import { bindGlobalShortcuts } from '../lib/shortcuts.js'
 import { startRouter } from './router.js'
 import { renderPlaceholder } from '../pages/placeholder.js'
 import { renderNotFound } from '../pages/not-found.js'
@@ -275,6 +276,9 @@ export function mountApp(
   }
 
   const stopListening = startRouter(showRoute)
+  const stopShortcuts = bindGlobalShortcuts({
+    getSearchInput: () => topbar.querySelector('input[type="search"]'),
+  })
 
   /**
    * stop following hash and view changes, and release the top bar's view subscription.
@@ -282,6 +286,7 @@ export function mountApp(
    */
   function stopRouter() {
     stopListening()
+    stopShortcuts()
     closeSheet()
     leavePage(currentPage)
     currentPage = null

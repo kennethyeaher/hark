@@ -2,6 +2,7 @@
 
 import { createElement } from '../lib/dom.js'
 import { announce } from '../lib/announce.js'
+import { bindRecordingShortcuts } from '../lib/shortcuts.js'
 import { setPageHooks } from '../app/page-hooks.js'
 import { renderRecordingHeader } from '../components/recording-header.js'
 import { renderPlayerBar } from '../components/player-bar.js'
@@ -364,6 +365,27 @@ export function renderRecording(
     mountTranscript(controls, transcriptSlot)
     mountNotes(notesSlot)
     mountMoments(momentsSlot)
+    cleanups.push(
+      bindRecordingShortcuts({
+        onTogglePlay: () => {
+          const playButton = page.querySelector('.player-play')
+          if (playButton instanceof HTMLButtonElement && !playButton.disabled) playButton.click()
+        },
+        onSkipBack: () => seekTo(Math.max(0, positionSeconds - 15)),
+        onSkipForward: () => seekTo(positionSeconds + 15),
+        onFocusFind: () => {
+          const input = page.querySelector('.transcript-find-input')
+          if (input instanceof HTMLInputElement) {
+            input.focus()
+            input.select()
+          }
+        },
+        onAddMoment: () => {
+          const addButton = page.querySelector('.moments-add')
+          if (addButton instanceof HTMLButtonElement && !addButton.disabled) addButton.click()
+        },
+      })
+    )
   }
 
   /**
