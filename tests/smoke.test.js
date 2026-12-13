@@ -124,6 +124,39 @@ describe('mountApp', () => {
     expect(window.location.hash).toBe('#/trash')
   })
 
+  it('opens and closes the navigation drawer with the menu button, Escape, and route change', () => {
+    const root = document.querySelector('#app')
+    app = mountApp(root)
+    const shell = root.querySelector('.app-shell')
+    const menuButton = root.querySelector('.topbar-menu-button')
+
+    expect(menuButton.getAttribute('aria-expanded')).toBe('false')
+    menuButton.click()
+    expect(shell.classList.contains('is-sidebar-open')).toBe(true)
+    expect(menuButton.getAttribute('aria-expanded')).toBe('true')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(shell.classList.contains('is-sidebar-open')).toBe(false)
+    expect(document.activeElement).toBe(menuButton)
+
+    menuButton.click()
+    app.showRoute({ name: 'settings', params: {}, query: {} })
+    expect(shell.classList.contains('is-sidebar-open')).toBe(false)
+  })
+
+  it('hides the grid and list view toggle on pages that do not use it', () => {
+    const root = document.querySelector('#app')
+    app = mountApp(root)
+    const toggle = root.querySelector('.topbar-toggle')
+    expect(toggle.hidden).toBe(false)
+
+    app.showRoute({ name: 'settings', params: {}, query: {} })
+    expect(toggle.hidden).toBe(true)
+
+    app.showRoute({ name: 'recordings', params: {}, query: {} })
+    expect(toggle.hidden).toBe(false)
+  })
+
   it('redraws the sidebar and page with new data without moving focus', () => {
     const root = document.querySelector('#app')
     const course = {
