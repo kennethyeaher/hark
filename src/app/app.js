@@ -13,6 +13,7 @@ import { renderNewRecordingSheet } from '../pages/new-recording.js'
 import { renderTranscribing } from '../pages/transcribing.js'
 import { renderRecording } from '../pages/recording.js'
 import { renderSearch } from '../pages/search.js'
+import { renderSettings } from '../pages/settings.js'
 
 // pages built so far, keyed by route name
 const pageRenderers = {
@@ -21,6 +22,7 @@ const pageRenderers = {
   transcribe: renderTranscribing,
   recording: renderRecording,
   search: renderSearch,
+  settings: renderSettings,
 }
 
 // titles for routes whose pages arrive in later milestones
@@ -29,7 +31,6 @@ const placeholderTitles = {
   notes: 'Notes',
   starred: 'Starred',
   trash: 'Trash',
-  settings: 'Settings',
 }
 
 const homeRoute = { name: 'home', params: {}, query: {} }

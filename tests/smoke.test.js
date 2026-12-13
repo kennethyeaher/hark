@@ -44,7 +44,7 @@ describe('mountApp', () => {
 
     expect(root.querySelector('.app-sidebar')).toBe(sidebar)
     expect(app.content.querySelector('h1').textContent).toBe('Settings')
-    expect(app.content.textContent).toContain('Coming in a later milestone.')
+    expect(app.content.textContent).toContain('Appearance')
   })
 
   it('marks the sidebar link for the current route', () => {

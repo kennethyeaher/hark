@@ -13,7 +13,8 @@ import { formatBytes } from '../components/sidebar.js'
 import { nextCourseColor, saveCourse } from '../data/courses.js'
 import { deleteRecordingForever, saveRecording } from '../data/recordings.js'
 import { saveAudio } from '../data/audio.js'
-import { defaultModelKey, transcriptionModels } from '../transcription/models.js'
+import { transcriptionModels } from '../transcription/models.js'
+import { getPreference } from '../lib/preferences.js'
 import { estimateSeconds, formatEstimate } from '../transcription/estimate.js'
 import { enqueueRecording } from '../transcription/jobs.js'
 
@@ -175,7 +176,7 @@ export function renderNewRecordingSheet({
     courseId: knownCourses.some((course) => course.id === initialCourseId)
       ? initialCourseId
       : (knownCourses[0]?.id ?? null),
-    modelKey: defaultModelKey,
+    modelKey: /** @type {string} */ (getPreference('defaultModel')),
     isStarting: false,
   }
   // each pick gets a number, so a slow read of an older file cannot overwrite a newer one
