@@ -123,14 +123,26 @@ describe('Recording page header', () => {
     expect(page.querySelector('.recording-meta').textContent).toBe('Oct 28, 2026 · 1 hr 14 min')
   })
 
-  it('renders Export and More as focusable coming soon buttons', () => {
+  it('opens Export and More menus with real actions', () => {
     const { page } = mount()
-    for (const selector of ['.recording-export', '.recording-more']) {
-      const button = page.querySelector(selector)
-      expect(button.getAttribute('aria-disabled')).toBe('true')
-      expect(button.getAttribute('aria-label')).toMatch(/coming soon/)
-      expect(button.disabled).toBe(false)
-    }
+    const exportButton = page.querySelector('.recording-export')
+    expect(exportButton.getAttribute('aria-haspopup')).toBe('menu')
+    expect(exportButton.getAttribute('aria-expanded')).toBe('false')
+    exportButton.click()
+    expect(exportButton.getAttribute('aria-expanded')).toBe('true')
+    const exportItems = [...page.querySelectorAll('.recording-actions [role="menuitem"]')].filter(
+      (item) => !item.closest('[hidden]') && !item.hidden
+    )
+    expect(exportItems.map((item) => item.textContent)).toEqual([
+      'Markdown (.md)',
+      'Plain text (.txt)',
+      'SRT captions (.srt)',
+    ])
+
+    const moreButton = page.querySelector('.recording-more')
+    moreButton.click()
+    expect(exportButton.getAttribute('aria-expanded')).toBe('false')
+    expect(moreButton.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('stars and saves, and puts the star back when the save fails', async () => {

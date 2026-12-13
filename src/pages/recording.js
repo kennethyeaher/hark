@@ -7,7 +7,13 @@ import { renderRecordingHeader } from '../components/recording-header.js'
 import { renderPlayerBar } from '../components/player-bar.js'
 import { renderTranscriptList } from '../components/transcript-list.js'
 import { renderNotFound } from './not-found.js'
-import { getRecording, setRecordingStarred } from '../data/recordings.js'
+import {
+  getRecording,
+  restoreRecording,
+  setRecordingStarred,
+  trashRecording,
+} from '../data/recordings.js'
+import { formatRecordingExport, loadRecordingBundle, triggerDownload } from '../lib/export.js'
 import { getAudio, saveAudioPeaks } from '../data/audio.js'
 import { listSegmentsForRecording, updateSegmentTexts } from '../data/segments.js'
 import { deleteMoment, listMomentsForRecording, saveMoment } from '../data/moments.js'
@@ -42,6 +48,9 @@ export const maxBackfillPeaksSeconds = 60 * 60
 const defaultServices = {
   getRecording,
   setRecordingStarred,
+  trashRecording,
+  restoreRecording,
+  triggerDownload,
   getAudio,
   saveAudioPeaks,
   listSegmentsForRecording,
@@ -239,7 +248,59 @@ export function renderRecording(
       course,
       onBack: () => goBack(canGoBack, courseHash, navigate),
       onStar: (isStarred) => toggleStar(isStarred),
+      onExport: (format) => handleExport(format),
+      onTrash: () => handleTrash(),
+      onRestore: () => handleRestore(),
     })
+    cleanups.push(() => header.destroy())
+
+    /**
+     * export the current recording in the chosen format and trigger a file download.
+     * @param {'md' | 'txt' | 'srt'} format export format
+     * @returns {Promise<void>} resolves once downloaded or announced
+     */
+    async function handleExport(format) {
+      try {
+        const bundle = await loadRecordingBundle(current, course, services)
+        const payload = formatRecordingExport(bundle, format)
+        if (!payload.content) {
+          announce('No transcript segments to export yet.')
+          return
+        }
+        services.triggerDownload(payload.filename, payload.content, payload.mimeType)
+        announce(`Exported ${payload.filename}`)
+      } catch (error) {
+        announce(`Export failed: ${error.message}`)
+      }
+    }
+
+    /**
+     * move the current recording to trash and return to its course page.
+     * @returns {Promise<void>} resolves once trashed
+     */
+    async function handleTrash() {
+      try {
+        await services.trashRecording(id)
+        announce('Moved recording to trash')
+        navigate(courseHash)
+      } catch (error) {
+        announce(`Could not move recording to trash: ${error.message}`)
+      }
+    }
+
+    /**
+     * restore a trashed recording and refresh the header state.
+     * @returns {Promise<void>} resolves once restored
+     */
+    async function handleRestore() {
+      try {
+        current = await services.restoreRecording(id)
+        header.setRecording(current)
+        announce('Restored recording from trash')
+      } catch (error) {
+        announce(`Could not restore recording: ${error.message}`)
+      }
+    }
 
     /**
      * save the star and show it right away, putting it back when the save fails.
