@@ -1,6 +1,7 @@
 // course page: tinted header, filter chips, sort, and the course's recordings
 
 import { createElement, createIcon } from '../lib/dom.js'
+import { animateActivePill, rememberActivePill } from '../lib/sliding-pill.js'
 import { assertCourse, formatDuration, formatRecordingCount } from '../lib/format.js'
 import {
   filterRecordings,
@@ -118,10 +119,12 @@ export function renderCourse({ id }, { courses, recordings, view, now = new Date
       text: filter.label,
     })
     button.addEventListener('click', () => {
+      rememberActivePill(`course-filter-${course.id}`, chipGroup)
       choices.filter = filter.id
       for (const chip of chipButtons) {
         chip.setAttribute('aria-pressed', String(chip === button))
       }
+      animateActivePill(`course-filter-${course.id}`, chipGroup)
       updateResults()
     })
     return button

@@ -23,6 +23,7 @@ import { renderSearch } from '../pages/search.js'
 import { renderSettings } from '../pages/settings.js'
 import { renderTrash } from '../pages/trash.js'
 import { renderNotes, renderRecordings, renderStarred } from '../pages/library-views.js'
+import { renderCommandPalette } from '../components/command-palette.js'
 
 // pages built so far, keyed by route name
 const pageRenderers = {
@@ -189,6 +190,48 @@ export function mountApp(
   // the open New recording sheet, the route that opened it, and the hash of the page under it
   let sheet = null
   let backgroundHash = '#/'
+  let palette = null
+  let paletteReturnFocus = null
+
+  /**
+   * close the quick jump command palette if open and restore previous focus.
+   * @returns {void}
+   */
+  function closePalette() {
+    if (!palette) return
+    const dialog = palette
+    const returnTarget = paletteReturnFocus
+    palette = null
+    paletteReturnFocus = null
+    if (dialog.open) dialog.close()
+    dialog.remove()
+    if (returnTarget instanceof HTMLElement && document.contains(returnTarget)) {
+      returnTarget.focus()
+    }
+  }
+
+  /**
+   * open the quick jump command palette over the current view.
+   * @returns {void}
+   */
+  function openPalette() {
+    if (palette || sheet) return
+    paletteReturnFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const dialog = renderCommandPalette({
+      courses: data.courses,
+      recordings: data.recordings,
+      navigate: data.navigate,
+      onClose: closePalette,
+    })
+    palette = dialog
+    dialog.addEventListener('close', () => {
+      if (palette === dialog) closePalette()
+    })
+    layout.shell.append(dialog)
+    dialog.showModal?.()
+    dialog.querySelector('.palette-input')?.focus()
+  }
 
   /**
    * render the page for a route into the content region.
@@ -323,6 +366,7 @@ export function mountApp(
   const stopListening = startRouter(showRoute)
   const stopShortcuts = bindGlobalShortcuts({
     getSearchInput: () => topbar.querySelector('input[type="search"]'),
+    onOpenPalette: openPalette,
   })
 
   /**
@@ -333,6 +377,7 @@ export function mountApp(
     stopListening()
     stopShortcuts()
     document.removeEventListener('keydown', handleDrawerEscape)
+    closePalette()
     closeSheet()
     leavePage(currentPage)
     currentPage = null

@@ -1,6 +1,7 @@
 // the Search page: hybrid keyword and semantic search across transcripts, notes, moments, and summaries
 
 import { createElement, createIcon } from '../lib/dom.js'
+import { animateActivePill, rememberActivePill } from '../lib/sliding-pill.js'
 import { announce } from '../lib/announce.js'
 import { formatClock } from '../lib/format.js'
 import { setPageHooks } from '../app/page-hooks.js'
@@ -291,11 +292,14 @@ export function renderSearch(
   // filter chips row: All, courses, divider, This semester, Has summary
   const allChip = createElement('button', {
     type: 'button',
-    className: `chip search-chip${state.course === 'all' ? ' is-active' : ''}`,
+    className: `chip search-chip search-chip-course${state.course === 'all' ? ' is-active' : ''}`,
     'aria-pressed': String(state.course === 'all'),
     text: 'All',
   })
-  allChip.addEventListener('click', () => updateRoute({ course: 'all' }))
+  allChip.addEventListener('click', () => {
+    rememberActivePill('search-course', filterRow, '.search-chip-course[aria-pressed="true"]')
+    updateRoute({ course: 'all' })
+  })
 
   const courseChips = courses.map((course) => {
     const isActive = state.course === course.id
@@ -305,12 +309,15 @@ export function renderSearch(
       'button',
       {
         type: 'button',
-        className: `chip search-chip${isActive ? ' is-active' : ''}`,
+        className: `chip search-chip search-chip-course${isActive ? ' is-active' : ''}`,
         'aria-pressed': String(isActive),
       },
       [dot, createElement('span', { text: course.code })]
     )
-    chip.addEventListener('click', () => updateRoute({ course: isActive ? 'all' : course.id }))
+    chip.addEventListener('click', () => {
+      rememberActivePill('search-course', filterRow, '.search-chip-course[aria-pressed="true"]')
+      updateRoute({ course: isActive ? 'all' : course.id })
+    })
     return chip
   })
 
@@ -558,5 +565,10 @@ export function renderSearch(
   }
 
   runSearch()
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() =>
+      animateActivePill('search-course', filterRow, '.search-chip-course[aria-pressed="true"]')
+    )
+  }
   return page
 }

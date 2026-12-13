@@ -26,7 +26,7 @@
   display: block;
   width: 100%;
   height: 38px;
-  padding: 0 var(--space-4) 0 46px;
+  padding: 0 54px 0 46px;
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--color-grouped);
@@ -35,6 +35,22 @@
   font: inherit;
   font-size: var(--text-15);
   appearance: none;
+}
+
+.topbar-kbd {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  padding: 2px 6px;
+  color: var(--color-secondary-label);
+  font-family: inherit;
+  font-size: var(--text-11);
+  font-weight: var(--weight-medium);
+  background: var(--color-background);
+  border: 1px solid var(--color-separator);
+  border-radius: 5px;
+  pointer-events: none;
 }
 
 .topbar-input:hover {
@@ -47,6 +63,7 @@
 }
 
 .topbar-toggle {
+  position: relative;
   display: flex;
   flex: none;
   gap: 2px;
@@ -56,6 +73,8 @@
 }
 
 .topbar-toggle-button {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 32px;
@@ -66,6 +85,13 @@
   background: transparent;
   color: var(--color-secondary-label);
   cursor: pointer;
+  transition:
+    transform 100ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 140ms ease;
+}
+
+.topbar-toggle-button:active {
+  transform: scale(0.94);
 }
 
 .topbar-toggle-button[aria-pressed='true'] {
@@ -96,5 +122,23 @@
 
   .topbar-menu-button {
     display: grid;
+  }
+
+  .topbar-kbd {
+    display: none;
+  }
+
+  .topbar-input {
+    padding-right: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar-toggle-button {
+    transition: none;
+  }
+
+  .topbar-toggle-button:active {
+    transform: none;
   }
 }

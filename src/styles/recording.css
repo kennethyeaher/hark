@@ -105,6 +105,27 @@
   fill: currentColor;
 }
 
+.recording-star.is-popping .icon {
+  animation: star-pop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes star-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.recording-export.is-exported {
+  color: var(--color-green-text);
+  border-color: color-mix(in srgb, var(--color-green) 45%, var(--color-separator));
+}
+
 /* coming soon buttons stay focusable, so they only look quieter */
 .recording-actions [aria-disabled='true'] {
   color: var(--color-secondary-label);
@@ -239,6 +260,7 @@
 
 /* waveform slider: bars grow from the middle, played bars are blue */
 .player-waveform {
+  position: relative;
   flex: 1;
   min-width: 120px;
   height: 36px;
@@ -261,10 +283,62 @@
   background: var(--color-blue-soft);
   border-radius: 1.5px;
   pointer-events: none;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .player-waveform-bar.is-played {
   background: var(--color-blue);
+}
+
+.player-waveform-bar.is-hover-peak {
+  transform: scaleY(1.18);
+}
+
+.player-waveform-bar.is-hover-near {
+  transform: scaleY(1.09);
+}
+
+.player-waveform-playhead {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-blue);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.player-waveform[aria-disabled='true'] .player-waveform-playhead {
+  display: none;
+}
+
+.player-waveform-hover-line {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--color-secondary-label);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.player-waveform-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 4;
+  padding: 2px 7px;
+  color: var(--color-background);
+  font-size: var(--text-11);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  background: var(--color-label);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 /* placeholder bars until real peaks exist, at the waveform pending opacity */
@@ -419,6 +493,7 @@
 }
 
 .transcript-row {
+  position: relative;
   display: flex;
   gap: 14px;
   align-items: flex-start;
@@ -429,6 +504,24 @@
   background: transparent;
   border: 0;
   border-radius: 10px;
+  transition: background-color 140ms ease;
+}
+
+/* left accent bar scales in smoothly when a segment becomes active */
+.transcript-row::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 3px;
+  width: 3px;
+  background: var(--color-blue);
+  border-radius: 2px;
+  opacity: 0;
+  transform: scaleY(0.3);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease;
 }
 
 .transcript-row:hover {
@@ -437,6 +530,11 @@
 
 .transcript-row.is-active {
   background: var(--color-blue-tint);
+}
+
+.transcript-row.is-active::before {
+  opacity: 1;
+  transform: scaleY(1);
 }
 
 .transcript-time {
@@ -859,24 +957,100 @@
   font-size: var(--text-13);
 }
 
+/* floating undo toast anchored bottom right with a 5 s countdown bar */
 .moments-undo {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 60;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
-  padding: 6px 10px;
+  gap: 14px;
+  min-width: 240px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 11px 14px 13px;
+  overflow: hidden;
+  color: var(--color-label);
   font-size: var(--text-13);
-  background: var(--color-grouped);
-  border-radius: var(--radius-row);
+  background: var(--color-background);
+  border: 1px solid var(--color-separator);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 24%);
+  animation: toast-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.moments-undo::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--color-blue);
+  transform-origin: left center;
+  animation: toast-countdown 5s linear forwards;
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 
 .moments-undo-button {
-  padding: 2px 6px;
+  flex: none;
+  padding: 4px 10px;
   color: var(--color-blue);
-  font-weight: var(--weight-medium);
-  background: transparent;
+  font-weight: var(--weight-semibold);
+  background: var(--color-blue-tint);
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
+}
+
+/* smooth key point completion transition */
+.summary-point-text {
+  transition:
+    opacity 160ms ease,
+    color 160ms ease;
+}
+
+.summary-point-checkbox:checked + .summary-point-text {
+  color: var(--color-secondary-label);
+  text-decoration: line-through;
+  opacity: 0.78;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recording-star.is-popping .icon,
+  .moments-undo,
+  .moments-undo::after {
+    animation: none;
+  }
+
+  .player-waveform-bar,
+  .transcript-row,
+  .transcript-row::before,
+  .summary-point-text {
+    transition: none;
+  }
+
+  .player-waveform-bar.is-hover-peak,
+  .player-waveform-bar.is-hover-near {
+    transform: none;
+  }
 }
 
 /* stack the recording rail below the transcript on tablet and phone widths */

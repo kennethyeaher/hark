@@ -1,6 +1,7 @@
 // top bar: a search field that grows and a grid or list view toggle
 
 import { createElement, createIcon } from '../lib/dom.js'
+import { animateActivePill, rememberActivePill } from '../lib/sliding-pill.js'
 import { getView, setView, subscribeToView } from '../app/view.js'
 
 const cleanupByElement = new WeakMap()
@@ -72,6 +73,7 @@ export function renderTopbar({
     }),
     createIcon(searchIconPaths, { className: 'icon topbar-search-icon' }),
     input,
+    createElement('kbd', { className: 'topbar-kbd', 'aria-hidden': 'true', text: '⌘K' }),
   ])
   form.addEventListener('submit', (event) => {
     event.preventDefault()
@@ -93,7 +95,10 @@ export function renderTopbar({
       { className: 'topbar-toggle-button', type: 'button', 'aria-label': label },
       [createIcon(iconPaths)]
     )
-    button.addEventListener('click', () => viewStore.setView(view))
+    button.addEventListener('click', () => {
+      rememberActivePill('topbar-view', group)
+      viewStore.setView(view)
+    })
     buttonByView.set(view, button)
     group.append(button)
   }
@@ -108,6 +113,7 @@ export function renderTopbar({
       const isPressed = view === currentView
       button.setAttribute('aria-pressed', String(isPressed))
     }
+    animateActivePill('topbar-view', group)
   }
   updatePressedState(viewStore.getView())
   const unsubscribe = viewStore.subscribeToView(updatePressedState)

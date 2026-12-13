@@ -37,6 +37,21 @@ describe('keyboard shortcuts', () => {
     stop()
   })
 
+  it('opens the command palette on Cmd/Ctrl+K when onOpenPalette is provided', () => {
+    const search = document.createElement('input')
+    document.body.append(search)
+    const onOpenPalette = vi.fn()
+    const stop = bindGlobalShortcuts({ getSearchInput: () => search, onOpenPalette })
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))
+    expect(onOpenPalette).toHaveBeenCalledTimes(1)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }))
+    expect(document.activeElement).toBe(search)
+
+    stop()
+  })
+
   it('routes J, K, L, Space, /, and M on the recording page and ignores inputs and buttons', () => {
     const handlers = {
       onTogglePlay: vi.fn(),

@@ -1,7 +1,7 @@
 // the player's waveform: real peaks drawn as bars, and a slider you can click, drag, or key through
 
 import { createElement } from '../lib/dom.js'
-import { describeSpokenTime } from '../lib/format.js'
+import { describeSpokenTime, formatClock } from '../lib/format.js'
 import { buildBarHeights } from './waveform.js'
 
 // one bar is 3 px wide with a 3 px gap, as in the mock
@@ -58,6 +58,20 @@ export function renderPlayerWaveform({ peaks = null, seed, durationSeconds, onSe
   if (typeof onSeek !== 'function') throw new TypeError('renderPlayerWaveform needs onSeek')
 
   const bars = createElement('div', { className: 'player-waveform-bars' })
+  const playhead = createElement('span', {
+    className: 'player-waveform-playhead',
+    'aria-hidden': 'true',
+  })
+  const hoverLine = createElement('span', {
+    className: 'player-waveform-hover-line',
+    'aria-hidden': 'true',
+    hidden: true,
+  })
+  const tooltip = createElement('span', {
+    className: 'player-waveform-tooltip',
+    'aria-hidden': 'true',
+    hidden: true,
+  })
   const element = createElement(
     'div',
     {
@@ -67,7 +81,7 @@ export function renderPlayerWaveform({ peaks = null, seed, durationSeconds, onSe
       'aria-label': 'Playback position',
       'aria-valuemin': 0,
     },
-    [bars]
+    [bars, playhead, hoverLine, tooltip]
   )
 
   let duration = durationSeconds
@@ -76,6 +90,7 @@ export function renderPlayerWaveform({ peaks = null, seed, durationSeconds, onSe
   let isDisabled = false
   let drawnCount = 0
   let playedCount = -1
+  let hoveredIndex = -1
 
   /**
    * work out how many bars fit the current width. jsdom and a hidden element report 0, so
@@ -131,6 +146,61 @@ export function renderPlayerWaveform({ peaks = null, seed, durationSeconds, onSe
     element.setAttribute('aria-valuemax', String(Math.floor(duration)))
     element.setAttribute('aria-valuenow', String(Math.floor(currentTime)))
     element.setAttribute('aria-valuetext', describePosition(currentTime, duration))
+    playhead.style.left = `${fraction * 100}%`
+  }
+
+  /**
+   * clear bar proximity classes and hide the hover timestamp pill.
+   * @returns {void}
+   */
+  function clearHover() {
+    if (hoveredIndex >= 0) {
+      const children = bars.children
+      for (let offset = -1; offset <= 1; offset += 1) {
+        const bar = children[hoveredIndex + offset]
+        bar?.classList.remove('is-hover-peak', 'is-hover-near')
+      }
+      hoveredIndex = -1
+    }
+    hoverLine.hidden = true
+    tooltip.hidden = true
+  }
+
+  /**
+   * update the floating timestamp tooltip and nearby bar lift for a pointer position.
+   * @param {PointerEvent} event pointer move or down event
+   * @returns {void}
+   */
+  function updateHover(event) {
+    if (isDisabled || !(duration > 0)) {
+      clearHover()
+      return
+    }
+    const box = bars.getBoundingClientRect()
+    if (box.width <= 0) return
+    const fraction = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width))
+    const seconds = fraction * duration
+    const percent = fraction * 100
+    hoverLine.style.left = `${percent}%`
+    hoverLine.hidden = false
+    // clamp the pill so it stays inside the waveform edges
+    tooltip.style.left = `${Math.min(92, Math.max(8, percent))}%`
+    tooltip.textContent = formatClock(seconds)
+    tooltip.hidden = false
+
+    const nextIndex = Math.min(drawnCount - 1, Math.max(0, Math.floor(fraction * drawnCount)))
+    if (nextIndex !== hoveredIndex) {
+      const children = bars.children
+      if (hoveredIndex >= 0) {
+        for (let offset = -1; offset <= 1; offset += 1) {
+          children[hoveredIndex + offset]?.classList.remove('is-hover-peak', 'is-hover-near')
+        }
+      }
+      children[nextIndex]?.classList.add('is-hover-peak')
+      children[nextIndex - 1]?.classList.add('is-hover-near')
+      children[nextIndex + 1]?.classList.add('is-hover-near')
+      hoveredIndex = nextIndex
+    }
   }
 
   /**
@@ -161,15 +231,21 @@ export function renderPlayerWaveform({ peaks = null, seed, durationSeconds, onSe
     if (isDisabled || event.button !== 0) return
     element.setPointerCapture?.(event.pointerId)
     element.classList.add('is-dragging')
+    updateHover(event)
     seekTo(timeAtPointer(event))
   })
   element.addEventListener('pointermove', (event) => {
+    updateHover(event)
     if (element.hasPointerCapture?.(event.pointerId)) seekTo(timeAtPointer(event))
+  })
+  element.addEventListener('pointerleave', () => {
+    if (!element.classList.contains('is-dragging')) clearHover()
   })
   for (const name of ['pointerup', 'pointercancel']) {
     element.addEventListener(name, (event) => {
       element.releasePointerCapture?.(event.pointerId)
       element.classList.remove('is-dragging')
+      clearHover()
     })
   }
 
@@ -248,6 +324,7 @@ export function renderPlayerWaveform({ peaks = null, seed, durationSeconds, onSe
       isDisabled = nextIsDisabled
       element.setAttribute('aria-disabled', String(isDisabled))
       element.tabIndex = isDisabled ? -1 : 0
+      if (isDisabled) clearHover()
     },
 
     /**

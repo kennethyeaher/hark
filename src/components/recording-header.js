@@ -9,6 +9,7 @@ const starIconPaths = [
   'M12 3.5l2.6 5.3l5.9 .9l-4.25 4.1l1 5.85L12 16.9l-5.25 2.75l1 -5.85L3.5 9.7l5.9 -.9z',
 ]
 const downloadIconPaths = ['M12 4v11', 'M7.5 10.5L12 15l4.5 -4.5', 'M5 19h14']
+const checkIconPaths = ['M5 13l4 4L19 7']
 const moreIconPaths = ['M5 12h.01', 'M12 12h.01', 'M19 12h.01']
 
 /**
@@ -71,7 +72,8 @@ export function renderRecordingHeader({
     onStar(starButton.getAttribute('aria-pressed') !== 'true')
   })
 
-  // export menu
+  // export menu with brief inline confirmation morph after download
+  let exportResetTimer = null
   const exportMenu = createElement('div', { className: 'action-menu', role: 'menu', hidden: true })
   const exportButton = createElement(
     'button',
@@ -83,6 +85,22 @@ export function renderRecordingHeader({
     },
     [createIcon(downloadIconPaths, { size: 16 }), 'Export']
   )
+
+  /**
+   * show a brief inline checkmark confirmation on the export button.
+   * @returns {void}
+   */
+  function showExportedState() {
+    clearTimeout(exportResetTimer)
+    exportButton.classList.add('is-exported')
+    exportButton.replaceChildren(createIcon(checkIconPaths, { size: 16 }), 'Exported')
+    exportResetTimer = setTimeout(() => {
+      exportButton.classList.remove('is-exported')
+      exportButton.replaceChildren(createIcon(downloadIconPaths, { size: 16 }), 'Export')
+      exportResetTimer = null
+    }, 1500)
+  }
+
   for (const choice of exportChoices) {
     const item = createElement('button', {
       type: 'button',
@@ -93,6 +111,7 @@ export function renderRecordingHeader({
     item.addEventListener('click', () => {
       closeMenus()
       onExport?.(choice.format)
+      showExportedState()
     })
     exportMenu.append(item)
   }
@@ -217,6 +236,9 @@ export function renderRecordingHeader({
     createElement('div', { className: 'recording-actions' }, [starButton, exportWrap, moreWrap]),
   ])
 
+  let wasStarred = Boolean(recording.isStarred)
+  let starPopTimer = null
+
   /**
    * show the recording's title, meta line, star state, and trash menu item.
    * @param {{ title: string, recordedAt: Date, durationSeconds: number, isStarred: boolean,
@@ -226,8 +248,17 @@ export function renderRecordingHeader({
   function setRecording(next) {
     title.textContent = next.title
     meta.textContent = describeRecordingMeta(next)
-    starButton.setAttribute('aria-pressed', String(next.isStarred))
-    starButton.classList.toggle('is-starred', next.isStarred)
+    const isNowStarred = Boolean(next.isStarred)
+    starButton.setAttribute('aria-pressed', String(isNowStarred))
+    starButton.classList.toggle('is-starred', isNowStarred)
+    if (isNowStarred && !wasStarred) {
+      clearTimeout(starPopTimer)
+      starButton.classList.remove('is-popping')
+      void starButton.offsetWidth
+      starButton.classList.add('is-popping')
+      starPopTimer = setTimeout(() => starButton.classList.remove('is-popping'), 240)
+    }
+    wasStarred = isNowStarred
     const isTrashed = Boolean(next.deletedAt)
     trashMenuItem.hidden = isTrashed
     restoreMenuItem.hidden = !isTrashed
@@ -252,6 +283,8 @@ export function renderRecordingHeader({
      * @returns {void}
      */
     destroy() {
+      clearTimeout(exportResetTimer)
+      clearTimeout(starPopTimer)
       document.removeEventListener('click', handleDocumentClick)
       document.removeEventListener('keydown', handleDocumentKeydown)
     },

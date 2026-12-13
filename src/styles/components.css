@@ -18,11 +18,17 @@
   background: var(--color-background);
   border: 1px solid var(--color-separator);
   border-radius: var(--radius-card);
-  transition: box-shadow 0.15s ease;
+  transition:
+    box-shadow 150ms ease,
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .recording-card:hover {
   box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
+}
+
+.recording-card:active {
+  transform: scale(0.985);
 }
 
 /* the focus ring sits on the card so overflow hidden cannot clip it. the more button keeps its own ring */
@@ -169,7 +175,13 @@
   border: 1px solid transparent;
   border-radius: var(--radius-card);
   text-decoration: none;
-  transition: border-color 0.15s ease;
+  transition:
+    border-color 150ms ease,
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.course-folder:active {
+  transform: scale(0.985);
 }
 
 /* hover uses a border because a stronger tint would fail text contrast */
@@ -424,4 +436,43 @@
 
 .action-menu-item.is-danger {
   color: var(--color-red-text);
+}
+
+/* tactile press scale for buttons and chips */
+.button,
+.chip {
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 100ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.button:not(:disabled):not([aria-disabled='true']):active,
+.chip:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* transient flip ghost behind sliding view and filter toggles */
+.sliding-pill-ghost {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  transform-origin: top left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button,
+  .chip,
+  .recording-card,
+  .course-folder {
+    transition: none;
+  }
+
+  .button:active,
+  .chip:active,
+  .recording-card:active,
+  .course-folder:active {
+    transform: none;
+  }
 }

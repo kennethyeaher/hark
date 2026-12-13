@@ -22,13 +22,15 @@ function hasOpenDialog() {
 }
 
 /**
- * attach global search shortcuts: Cmd/Ctrl+K anywhere, and / when not typing or on a recording page.
- * @param {{ getSearchInput: () => HTMLInputElement | null }} options finder for the top bar search field
+ * attach global search shortcuts: Cmd/Ctrl+K anywhere (opens palette when given, otherwise focuses search),
+ * and / when not typing or on a recording page.
+ * @param {{ getSearchInput: () => HTMLInputElement | null, onOpenPalette?: () => void }} options
+ *   finder for the top bar search field and optional quick jump palette opener
  * @returns {() => void} cleanup function
  */
-export function bindGlobalShortcuts({ getSearchInput }) {
+export function bindGlobalShortcuts({ getSearchInput, onOpenPalette }) {
   /**
-   * handle global keydown events for search focus.
+   * handle global keydown events for command palette and search focus.
    * @param {KeyboardEvent} event keyboard event
    * @returns {void}
    */
@@ -44,6 +46,11 @@ export function bindGlobalShortcuts({ getSearchInput }) {
       !isEditableTarget(event.target) &&
       !document.querySelector('.transcript-find-input')
 
+    if (isMetaK && typeof onOpenPalette === 'function') {
+      event.preventDefault()
+      onOpenPalette()
+      return
+    }
     if (!isMetaK && !isSlash) return
     const input = getSearchInput()
     if (!input) return
