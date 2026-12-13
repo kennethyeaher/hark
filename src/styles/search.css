@@ -213,6 +213,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 24px;
   padding: 3px 9px;
   color: var(--color-blue);
   font-size: var(--text-12);
@@ -271,4 +272,16 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 4px;
+}
+
+/* keep wrapped filter chips and result headers clean on narrow screens */
+@media (max-width: 720px) {
+  .search-filter-divider,
+  .search-card-sep {
+    display: none;
+  }
+
+  .search-card-title {
+    flex-basis: 100%;
+  }
 }

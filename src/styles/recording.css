@@ -378,6 +378,7 @@
 
 /* a switch: the thumb sits right and the track turns blue when on */
 .switch {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
@@ -387,6 +388,13 @@
   background: var(--color-secondary-label);
   border: 0;
   border-radius: 10px;
+}
+
+/* expand hit area to at least 28 px without changing the visual track */
+.switch::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
 }
 
 .switch[aria-checked='true'] {
@@ -800,6 +808,7 @@
 
 .moment-time {
   flex: none;
+  min-height: 24px;
   padding: 3px var(--space-1);
   color: var(--color-secondary-label);
   font-size: var(--text-12);
@@ -883,6 +892,10 @@
 }
 
 @media (max-width: 720px) {
+  .page-recording {
+    margin: calc(-1 * var(--space-4)) calc(-1 * var(--content-padding)) calc(-1 * var(--space-6));
+  }
+
   .recording-header {
     flex-wrap: wrap;
     gap: var(--space-2);

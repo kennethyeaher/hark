@@ -91,6 +91,7 @@
 /* narrow viewports under 720 px: collapse sidebar into a slide over drawer */
 @media (max-width: 720px) {
   .app-shell {
+    --content-padding: var(--space-4);
     grid-template-columns: minmax(0, 1fr);
   }
 
