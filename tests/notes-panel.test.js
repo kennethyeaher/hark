@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { autosaveDelayMs, renderNotesPanel } from '../src/components/notes-panel.js'
-import { renderSummaryPanel, summaryPlaceholder } from '../src/components/summary-panel.js'
 
 /**
  * type into the notes field.
@@ -88,14 +87,5 @@ describe('renderNotesPanel', () => {
   it('rejects a missing body or save function', () => {
     expect(() => renderNotesPanel({ initialBody: null, onSave: vi.fn() })).toThrow(TypeError)
     expect(() => renderNotesPanel({ initialBody: '' })).toThrow(TypeError)
-  })
-})
-
-describe('renderSummaryPanel', () => {
-  it('says the summary comes later and has no refresh button', () => {
-    const panel = renderSummaryPanel()
-    expect(panel.textContent).toContain(summaryPlaceholder)
-    expect(panel.querySelector('button')).toBeNull()
-    expect(panel.querySelector('.summary-body')).not.toBeNull()
   })
 })

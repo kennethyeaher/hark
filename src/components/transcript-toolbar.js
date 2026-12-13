@@ -130,6 +130,15 @@ export function renderTranscriptToolbar({
     },
 
     /**
+     * fill the find field with a query string, used when opening a search hit.
+     * @param {string} value query text
+     * @returns {void}
+     */
+    setFindQuery(value) {
+      findInput.value = value
+    },
+
+    /**
      * empty the find field and its count.
      * @returns {void}
      */

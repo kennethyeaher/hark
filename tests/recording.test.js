@@ -612,12 +612,38 @@ describe('Recording page transcript editing', () => {
 })
 
 describe('Recording page rail', () => {
-  it('shows the summary placeholder and the saved note', async () => {
-    const { page } = mount()
-    expect(page.querySelector('.summary-panel').textContent).toContain('later version')
+  it('shows the summary card and the saved note', async () => {
+    const services = createServices({
+      getSummary: vi.fn(async () => ({
+        recordingId: 'week9',
+        text: 'Summary paragraph.',
+        keyPoints: [{ text: 'First point.', isChecked: true }],
+        model: 'Xenova/distilbart-cnn-6-6',
+        wordCount: 2,
+      })),
+    })
+    const { page } = mount({ services })
+    await vi.waitFor(() =>
+      expect(page.querySelector('.summary-panel').textContent).toContain('Summary paragraph.')
+    )
     await vi.waitFor(() =>
       expect(page.querySelector('.notes-field')?.value).toBe('Ask about NVivo')
     )
+  })
+
+  it('seeks to ?t= and fills Find with ?q=, ignoring an invalid t', async () => {
+    const { page, services } = mount({ query: { t: '758', q: 'coding' } })
+    await vi.waitFor(() => expect(services.player.seek).toHaveBeenCalledWith(758))
+    await vi.waitFor(() =>
+      expect(page.querySelector('.transcript-find-input')?.value).toBe('coding')
+    )
+    expect(page.querySelectorAll('mark')).toHaveLength(1)
+
+    const second = mount({ query: { t: 'not-a-number' } })
+    await vi.waitFor(() =>
+      expect(second.page.querySelector('.transcript-find-input')).not.toBeNull()
+    )
+    expect(second.services.player.seek).not.toHaveBeenCalled()
   })
 
   it('saves typed notes for this recording, and saves a pending change on leave', async () => {
