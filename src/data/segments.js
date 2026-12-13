@@ -57,6 +57,15 @@ export async function getSegment(id) {
 }
 
 /**
+ * list every segment across all recordings.
+ * @returns {Promise<object[]>} all stored segments
+ */
+export async function listAllSegments() {
+  const database = await openDatabase()
+  return database.getAll('segments')
+}
+
+/**
  * list the segments of one recording through the recordingId index, in transcript order.
  * @param {string} recordingId recording id
  * @returns {Promise<object[]>} the segments, sorted by index

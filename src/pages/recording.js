@@ -12,6 +12,8 @@ import { getAudio, saveAudioPeaks } from '../data/audio.js'
 import { listSegmentsForRecording, updateSegmentTexts } from '../data/segments.js'
 import { deleteMoment, listMomentsForRecording, saveMoment } from '../data/moments.js'
 import { getNote, saveNote } from '../data/notes.js'
+import { getSummary, setKeyPointChecked } from '../data/summaries.js'
+import { dataEvents } from '../data/events.js'
 import { renderSummaryPanel } from '../components/summary-panel.js'
 import { renderNotesPanel } from '../components/notes-panel.js'
 import { renderMomentsPanel } from '../components/moments-panel.js'
@@ -22,10 +24,19 @@ import { findMatches } from '../player/find.js'
 import { describeMatchCount, renderTranscriptToolbar } from '../components/transcript-toolbar.js'
 import { buildPeaks } from '../audio/peaks.js'
 import { decodeAudioFile } from '../transcription/decode.js'
-import { peakBarCount } from '../transcription/jobs.js'
+import {
+  enqueueSummary,
+  getJobState,
+  peakBarCount,
+  schedulePassageRebuild,
+  subscribe,
+} from '../transcription/jobs.js'
 
 /** the line the player shows when a recording has no audio on this device */
 export const sampleAudioMessage = 'Audio for sample lectures is not on this device.'
+
+/** longest recording duration that still decodes missing waveform peaks on page open */
+export const maxBackfillPeaksSeconds = 60 * 60
 
 // the real data and audio functions; tests pass fakes through the context
 const defaultServices = {
@@ -39,12 +50,30 @@ const defaultServices = {
   deleteMoment,
   getNote,
   saveNote,
+  getSummary,
+  setKeyPointChecked,
   updateSegmentTexts,
   createPlayer,
   decodeAudio: decodeAudioFile,
   buildPeaks,
   readSavedRate,
   saveRate,
+  enqueueSummary,
+  getJobState,
+  subscribe,
+  schedulePassageRebuild,
+}
+
+/**
+ * parse a `?t=` route parameter into non negative seconds, or null when missing or invalid.
+ * @param {unknown} raw value from the route query
+ * @returns {number | null} seconds to seek to, or null to ignore
+ */
+function parseStartTime(raw) {
+  if (typeof raw !== 'string' || raw.trim() === '') return null
+  const value = Number(raw)
+  if (!Number.isFinite(value) || value < 0) return null
+  return value
 }
 
 /**
@@ -115,6 +144,7 @@ export function renderRecording(
   {
     courses,
     recordings,
+    query = {},
     navigate = navigateToHash,
     redirect = replaceHash,
     canGoBack = false,
@@ -124,6 +154,8 @@ export function renderRecording(
   if (!Array.isArray(courses) || !Array.isArray(recordings)) {
     throw new TypeError('renderRecording needs courses and recordings arrays')
   }
+  const initialTime = parseStartTime(query.t)
+  const initialQuery = typeof query.q === 'string' ? query.q.trim() : ''
   const page = createElement('section', { className: 'page page-recording' })
   // set once the page is replaced, so late reads and saves do not touch a page that is gone
   let hasLeft = false
@@ -131,7 +163,7 @@ export function renderRecording(
   // the player once its audio loads. without audio, the page still keeps a position, so clicking
   // a row highlights it and a moment lands at that time
   let player = null
-  let positionSeconds = 0
+  let positionSeconds = initialTime ?? 0
   const timeListeners = new Set()
   // moments are read once and shared by the rail and the transcript dots
   let momentsRead = null
@@ -228,12 +260,14 @@ export function renderRecording(
       }
     }
 
+    let summaryPanel = null
     setPageHooks(page, {
       onData(data) {
         const next = data.recordings.find((candidate) => candidate.id === id)
         if (!next) return
         current = next
         header.setRecording(next)
+        summaryPanel?.update({ summaryError: next.summaryError ?? null })
       },
       onLeave: leave,
     })
@@ -249,12 +283,12 @@ export function renderRecording(
       'aria-busy': 'true',
     })
     const main = createElement('div', { className: 'recording-main' }, [controls, transcriptSlot])
+    const summarySlot = createElement('div', { className: 'rail-slot' })
     const notesSlot = createElement('div', { className: 'rail-slot', 'aria-busy': 'true' })
     const momentsSlot = createElement('div', { className: 'rail-slot', 'aria-busy': 'true' })
-    // Milestone 5 puts the summary and key points into the Summary card's body
     const rail = createElement('aside', { className: 'recording-rail', 'aria-label': 'Notes' }, [
       createElement('div', { className: 'recording-rail-inner' }, [
-        renderSummaryPanel(),
+        summarySlot,
         notesSlot,
         momentsSlot,
       ]),
@@ -263,11 +297,66 @@ export function renderRecording(
       header.element,
       createElement('div', { className: 'recording-body' }, [main, rail])
     )
+    summaryPanel = mountSummary(summarySlot, recording)
     momentsRead = services.listMomentsForRecording(id)
     mountPlayer(recording, controls)
     mountTranscript(controls, transcriptSlot)
     mountNotes(notesSlot)
     mountMoments(momentsSlot)
+  }
+
+  /**
+   * mount the Summary card and keep it in sync with the summaries store and live job updates
+   * without redrawing the page or interrupting playback.
+   * @param {HTMLElement} slot where the card goes
+   * @param {object} recording the recording
+   * @returns {{ element: HTMLElement, update: (next: object) => void }} the panel controller
+   */
+  function mountSummary(slot, recording) {
+    const panel = renderSummaryPanel({
+      summary: null,
+      jobState: services.getJobState?.(id) ?? null,
+      summaryError: recording.summaryError ?? null,
+      onToggleKeyPoint: (index, isChecked) => services.setKeyPointChecked?.(id, index, isChecked),
+      onRefresh: () => services.enqueueSummary?.(id),
+    })
+    slot.replaceChildren(panel.element)
+
+    /**
+     * read the latest stored summary and update the card in place.
+     * @returns {Promise<void>} resolves once the read finishes
+     */
+    async function refreshStoredSummary() {
+      if (typeof services.getSummary !== 'function') return
+      try {
+        const stored = await services.getSummary(id)
+        if (!hasLeft) panel.update({ summary: stored ?? null })
+      } catch (error) {
+        if (!hasLeft) panel.update({ summaryError: error.message })
+      }
+    }
+    refreshStoredSummary()
+
+    const handleDataEvent = (event) => {
+      if (event.detail?.store === 'summaries' && event.detail?.id === id) {
+        refreshStoredSummary()
+      }
+    }
+    dataEvents.addEventListener('change', handleDataEvent)
+    cleanups.push(() => dataEvents.removeEventListener('change', handleDataEvent))
+
+    if (typeof services.subscribe === 'function') {
+      const unsubscribe = services.subscribe((state) => {
+        if (hasLeft || state.recordingId !== id) return
+        panel.update({
+          jobState: state,
+          summaryError: state.summaryError ?? null,
+        })
+      })
+      cleanups.push(unsubscribe)
+    }
+
+    return panel
   }
 
   /**
@@ -304,7 +393,11 @@ export function renderRecording(
     if (hasLeft) return
     const panel = renderNotesPanel({
       initialBody: note?.body ?? '',
-      onSave: (body) => services.saveNote({ recordingId: id, body }),
+      onSave: async (body) => {
+        const saved = await services.saveNote({ recordingId: id, body })
+        services.schedulePassageRebuild?.(id, 'note')
+        return saved
+      },
     })
     slot.removeAttribute('aria-busy')
     slot.replaceChildren(panel.element)
@@ -336,8 +429,15 @@ export function renderRecording(
       recordingId: id,
       getCurrentTime: () => positionSeconds,
       onSeek: seekTo,
-      onSave: (moment) => services.saveMoment(moment),
-      onDelete: (momentId) => services.deleteMoment(momentId),
+      onSave: async (moment) => {
+        const saved = await services.saveMoment(moment)
+        services.schedulePassageRebuild?.(id, 'moment')
+        return saved
+      },
+      onDelete: async (momentId) => {
+        await services.deleteMoment(momentId)
+        services.schedulePassageRebuild?.(id, 'moment')
+      },
       onChange: showMoments,
     })
     slot.removeAttribute('aria-busy')
@@ -465,6 +565,7 @@ export function renderRecording(
           id,
           changes.map((change) => ({ id: segments[change.index].id, text: change.text }))
         )
+        services.schedulePassageRebuild?.(id, 'transcript')
       } catch (error) {
         announce(`The edits could not be saved: ${error.message}`)
         return
@@ -496,6 +597,18 @@ export function renderRecording(
       toolbar.setMatchCount(describeMatchCount(currentMatch, matches.length, hasQuery))
     }
 
+    /**
+     * run find in the transcript and highlight matches.
+     * @param {string} searchQuery query text
+     * @returns {void}
+     */
+    function applyFind(searchQuery) {
+      hasQuery = searchQuery.trim().length >= 2
+      matches = findMatches(segments, searchQuery)
+      list.showMatches(matches)
+      showCurrentMatch(matches.length > 0 ? 0 : -1)
+    }
+
     const toolbar = renderTranscriptToolbar({
       isAutoScrollOn,
       onAutoScroll: (isOn) => {
@@ -503,12 +616,7 @@ export function renderRecording(
         const row = list.getRow(lastIndex)
         if (isOn && row) scrollRowIntoView(row, controls)
       },
-      onFind: (query) => {
-        hasQuery = query.trim().length >= 2
-        matches = findMatches(segments, query)
-        list.showMatches(matches)
-        showCurrentMatch(matches.length > 0 ? 0 : -1)
-      },
+      onFind: applyFind,
       onFindStep: (direction) => {
         if (matches.length === 0) return
         showCurrentMatch((currentMatch + direction + matches.length) % matches.length)
@@ -519,6 +627,10 @@ export function renderRecording(
     })
     controls.append(toolbar.element)
     slot.replaceChildren(list.element)
+    if (initialQuery !== '') {
+      toolbar.setFindQuery(initialQuery)
+      applyFind(initialQuery)
+    }
 
     /**
      * move the highlight only when the playing segment changes.
@@ -594,6 +706,7 @@ export function renderRecording(
     player = services.createPlayer(audio.blob)
     const startRate = services.readSavedRate()
     player.setRate(startRate)
+    if (initialTime !== null) player.seek(initialTime)
     const bar = renderPlayerBar({
       durationSeconds: recording.durationSeconds,
       peaks: audio.peaks ?? null,
@@ -615,7 +728,10 @@ export function renderRecording(
     bar.update(player.getState())
     cleanups.push(unsubscribe, () => player.destroy(), bar.destroy)
 
-    if (!audio.peaks) fillMissingPeaks(audio.blob, bar)
+    // skip decoding very long uploads on open so the tab stays well below the memory limit
+    if (!audio.peaks && recording.durationSeconds <= maxBackfillPeaksSeconds) {
+      fillMissingPeaks(audio.blob, bar)
+    }
   }
 
   /**

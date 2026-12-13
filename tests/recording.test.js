@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { sampleAudioMessage, renderRecording } from '../src/pages/recording.js'
+import {
+  maxBackfillPeaksSeconds,
+  sampleAudioMessage,
+  renderRecording,
+} from '../src/pages/recording.js'
 import { leavePage, getPageHooks } from '../src/app/page-hooks.js'
 
 const course = { id: 'hcim605', code: 'HCIM 605', color: 'indigo' }
@@ -280,16 +284,33 @@ describe('Recording page player', () => {
     expect(services.decodeAudio).not.toHaveBeenCalled()
   })
 
-  it('builds and saves peaks for audio uploaded before peaks existed', async () => {
+  it('builds and saves peaks for audio up to 60 minutes uploaded before peaks existed', async () => {
     const services = createServices({
       getAudio: vi.fn(async () => ({ recordingId: 'week9', blob: new Blob(['x']) })),
     })
-    const { page } = mount({ services })
+    const { page } = mount({
+      recording: { ...baseRecording, durationSeconds: maxBackfillPeaksSeconds },
+      services,
+    })
     await vi.waitFor(() =>
       expect(services.saveAudioPeaks).toHaveBeenCalledWith('week9', [0.3, 0.6, 1])
     )
     expect(services.buildPeaks).toHaveBeenCalledWith(expect.any(Float32Array), 120)
     expect(page.querySelectorAll('.player-waveform-bar')).toHaveLength(3)
+  })
+
+  it('skips peaks backfill for uploads longer than 60 minutes and keeps placeholder bars', async () => {
+    const services = createServices({
+      getAudio: vi.fn(async () => ({ recordingId: 'week9', blob: new Blob(['x']) })),
+    })
+    const { page } = mount({
+      recording: { ...baseRecording, durationSeconds: maxBackfillPeaksSeconds + 1 },
+      services,
+    })
+    await vi.waitFor(() => expect(page.querySelector('.player-waveform')).not.toBeNull())
+    expect(services.decodeAudio).not.toHaveBeenCalled()
+    expect(services.saveAudioPeaks).not.toHaveBeenCalled()
+    expect(page.querySelector('.player-waveform').classList.contains('is-pending')).toBe(true)
   })
 
   it('still saves peaks that finish after the page is gone', async () => {
@@ -303,7 +324,10 @@ describe('Recording page player', () => {
           })
       ),
     })
-    const { page } = mount({ services })
+    const { page } = mount({
+      recording: { ...baseRecording, durationSeconds: 1800 },
+      services,
+    })
     await vi.waitFor(() => expect(services.decodeAudio).toHaveBeenCalled())
     leavePage(page)
     finishDecode()
@@ -318,7 +342,10 @@ describe('Recording page player', () => {
         throw new Error('unsupported codec')
       }),
     })
-    const { page } = mount({ services })
+    const { page } = mount({
+      recording: { ...baseRecording, durationSeconds: 1800 },
+      services,
+    })
     await vi.waitFor(() => expect(consoleError).toHaveBeenCalled())
     expect(page.querySelector('.player-waveform').classList.contains('is-pending')).toBe(true)
     expect(services.saveAudioPeaks).not.toHaveBeenCalled()
@@ -585,12 +612,38 @@ describe('Recording page transcript editing', () => {
 })
 
 describe('Recording page rail', () => {
-  it('shows the summary placeholder and the saved note', async () => {
-    const { page } = mount()
-    expect(page.querySelector('.summary-panel').textContent).toContain('later version')
+  it('shows the summary card and the saved note', async () => {
+    const services = createServices({
+      getSummary: vi.fn(async () => ({
+        recordingId: 'week9',
+        text: 'Summary paragraph.',
+        keyPoints: [{ text: 'First point.', isChecked: true }],
+        model: 'Xenova/distilbart-cnn-6-6',
+        wordCount: 2,
+      })),
+    })
+    const { page } = mount({ services })
+    await vi.waitFor(() =>
+      expect(page.querySelector('.summary-panel').textContent).toContain('Summary paragraph.')
+    )
     await vi.waitFor(() =>
       expect(page.querySelector('.notes-field')?.value).toBe('Ask about NVivo')
     )
+  })
+
+  it('seeks to ?t= and fills Find with ?q=, ignoring an invalid t', async () => {
+    const { page, services } = mount({ query: { t: '758', q: 'coding' } })
+    await vi.waitFor(() => expect(services.player.seek).toHaveBeenCalledWith(758))
+    await vi.waitFor(() =>
+      expect(page.querySelector('.transcript-find-input')?.value).toBe('coding')
+    )
+    expect(page.querySelectorAll('mark')).toHaveLength(1)
+
+    const second = mount({ query: { t: 'not-a-number' } })
+    await vi.waitFor(() =>
+      expect(second.page.querySelector('.transcript-find-input')).not.toBeNull()
+    )
+    expect(second.services.player.seek).not.toHaveBeenCalled()
   })
 
   it('saves typed notes for this recording, and saves a pending change on leave', async () => {

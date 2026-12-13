@@ -38,6 +38,7 @@ export function normalizeRecording(recording, now = new Date()) {
     deletedAt: recording.deletedAt ?? null,
     model: recording.model ?? 'balanced',
     errorMessage: recording.errorMessage ?? null,
+    summaryError: recording.summaryError ?? null,
   }
 
   assertText(stored.title, `${label} title`)
@@ -67,6 +68,11 @@ export function normalizeRecording(recording, now = new Date()) {
   if (stored.errorMessage !== null && typeof stored.errorMessage !== 'string') {
     throw new TypeError(
       `${label} errorMessage must be a string or null, got ${String(stored.errorMessage)}`
+    )
+  }
+  if (stored.summaryError !== null && typeof stored.summaryError !== 'string') {
+    throw new TypeError(
+      `${label} summaryError must be a string or null, got ${String(stored.summaryError)}`
     )
   }
   return stored
@@ -159,8 +165,8 @@ async function updateRecording(id, change) {
   return stored
 }
 
-// the fields a transcription job may change on a recording as it runs
-const statusFields = ['status', 'progress', 'errorMessage']
+// the fields a pipeline job may change on a recording as it runs
+const statusFields = ['status', 'progress', 'errorMessage', 'summaryError']
 
 /**
  * copy a recording with new status fields and check the result. only status, progress, and
@@ -236,9 +242,8 @@ export function restoreRecording(id) {
 }
 
 /**
- * remove a recording, its note, moments, audio, and segments for good, all in one
- * transaction, so a failure part way leaves every one of them in place. nothing in the ui
- * calls this yet.
+ * remove a recording, its note, moments, audio, segments, summary, and search passages for good,
+ * all in one transaction, so a failure part way leaves every one of them in place.
  * @param {string} id recording id
  * @returns {Promise<void>} resolves once the recording and everything that belongs to it is gone
  * @throws {TypeError} when id is not a non empty string
@@ -247,19 +252,22 @@ export async function deleteRecordingForever(id) {
   assertText(id, 'recording id')
   const database = await openDatabase()
   const transaction = database.transaction(
-    ['recordings', 'notes', 'moments', 'audio', 'segments'],
+    ['recordings', 'notes', 'moments', 'audio', 'segments', 'summaries', 'passages'],
     'readwrite'
   )
-  const [momentIds, segmentIds] = await Promise.all([
+  const [momentIds, segmentIds, passageIds] = await Promise.all([
     transaction.objectStore('moments').index('recordingId').getAllKeys(id),
     transaction.objectStore('segments').index('recordingId').getAllKeys(id),
+    transaction.objectStore('passages').index('recordingId').getAllKeys(id),
   ])
   await Promise.all([
     transaction.objectStore('recordings').delete(id),
     transaction.objectStore('notes').delete(id),
     transaction.objectStore('audio').delete(id),
+    transaction.objectStore('summaries').delete(id),
     ...momentIds.map((momentId) => transaction.objectStore('moments').delete(momentId)),
     ...segmentIds.map((segmentId) => transaction.objectStore('segments').delete(segmentId)),
+    ...passageIds.map((passageId) => transaction.objectStore('passages').delete(passageId)),
     transaction.done,
   ])
   announceChange('recordings', id)

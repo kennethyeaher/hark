@@ -14,6 +14,7 @@ import { normalizeRecording } from './recordings.js'
 import { normalizeNote } from './notes.js'
 import { normalizeSegment } from './segments.js'
 import { normalizeMoment } from './moments.js'
+import { normalizeSummary } from './summaries.js'
 
 const sampleCourses = [
   { id: 'hcim605', code: 'HCIM 605', name: 'Qualitative Research Methods', color: 'indigo' },
@@ -102,6 +103,19 @@ const week9Moments = [
   { id: 'week9-moment-quote', atSeconds: 917, label: 'Good quote', color: 'teal' },
 ]
 
+// summary and key points from the Recording mock so the Summary card can be demoed without a model
+const week9Summary = {
+  recordingId: 'week9-thematic-analysis',
+  text: 'Descriptive codes first, themes later. Keep inter-rater agreement near 80%. Codebook appendix is due with the final report.',
+  keyPoints: [
+    { text: 'First pass is descriptive, not interpretive', isChecked: true },
+    { text: 'Aim for about 80% inter-rater agreement', isChecked: true },
+    { text: 'Codebook appendix: name, definition, quote', isChecked: false },
+  ],
+  model: 'Xenova/distilbart-cnn-6-6',
+  wordCount: 19,
+}
+
 /**
  * get a time on a day before now, at a fixed hour, never later than now.
  * @param {Date} now the current time
@@ -161,21 +175,23 @@ export function buildSampleLibrary(now = new Date()) {
     })
   )
   const moments = week9Moments.map((moment) => normalizeMoment({ recordingId, ...moment }))
-  return { courses, recordings, notes, segments, moments }
+  const summaries = [normalizeSummary({ ...week9Summary, createdAt: now })]
+  return { courses, recordings, notes, segments, moments, summaries }
 }
 
 /**
- * write the sample courses, recordings, notes, segments, and moments in one transaction, but only into an empty
- * library. a library with any course or recording, even one in Trash, is left as it is.
+ * write the sample courses, recordings, notes, segments, moments, and summaries in one transaction,
+ * but only into an empty library. a library with any course or recording, even one in Trash, is
+ * left as it is.
  * @param {Date} [now] the current time, passed in so tests are stable
  * @returns {Promise<boolean>} true when the samples were written, false when the library was not empty
  * @throws {Error} when the database cannot open or the write fails, in which case nothing is written
  */
 export async function seedSampleLibrary(now = new Date()) {
-  const { courses, recordings, notes, segments, moments } = buildSampleLibrary(now)
+  const { courses, recordings, notes, segments, moments, summaries } = buildSampleLibrary(now)
   const database = await openDatabase()
   const transaction = database.transaction(
-    ['courses', 'recordings', 'notes', 'segments', 'moments'],
+    ['courses', 'recordings', 'notes', 'segments', 'moments', 'summaries'],
     'readwrite'
   )
   const [courseCount, recordingCount] = await Promise.all([
@@ -192,6 +208,7 @@ export async function seedSampleLibrary(now = new Date()) {
     ...notes.map((note) => transaction.objectStore('notes').put(note)),
     ...segments.map((segment) => transaction.objectStore('segments').put(segment)),
     ...moments.map((moment) => transaction.objectStore('moments').put(moment)),
+    ...summaries.map((summary) => transaction.objectStore('summaries').put(summary)),
     transaction.done,
   ])
   announceChange('library')

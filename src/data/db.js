@@ -3,7 +3,7 @@
 import { openDB } from 'idb'
 
 export const databaseName = 'hark'
-export const databaseVersion = 3
+export const databaseVersion = 4
 
 // one shared connection, opened on first use
 let databasePromise = null
@@ -44,6 +44,14 @@ export function upgradeDatabase(database, oldVersion, newVersion) {
       database.createObjectStore('audio', { keyPath: 'recordingId' })
       const segments = database.createObjectStore('segments', { keyPath: 'id' })
       segments.createIndex('recordingId', 'recordingId')
+    }
+    // falls through
+    case 3: {
+      // version 4 adds generated summaries and embedded search passages for each recording
+      if (newVersion < 4) break
+      database.createObjectStore('summaries', { keyPath: 'recordingId' })
+      const passages = database.createObjectStore('passages', { keyPath: 'id' })
+      passages.createIndex('recordingId', 'recordingId')
     }
   }
 }

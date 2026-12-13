@@ -48,6 +48,15 @@ export async function getMoment(id) {
 }
 
 /**
+ * list every moment across all recordings.
+ * @returns {Promise<object[]>} all stored moments
+ */
+export async function listMoments() {
+  const database = await openDatabase()
+  return database.getAll('moments')
+}
+
+/**
  * list the moments of one recording through the recordingId index, earliest first.
  * @param {string} recordingId recording id
  * @returns {Promise<object[]>} the moments

@@ -16,6 +16,8 @@ import { getNote, saveNote } from '../../src/data/notes.js'
 import { listMomentsForRecording, saveMoment } from '../../src/data/moments.js'
 import { getAudio, saveAudio } from '../../src/data/audio.js'
 import { listSegmentsForRecording, saveSegments } from '../../src/data/segments.js'
+import { getSummary, saveSummary } from '../../src/data/summaries.js'
+import { getPassages, replacePassages } from '../../src/data/passages.js'
 
 /**
  * build a valid recording with fields that a test can override.
@@ -36,6 +38,7 @@ function makeRecording(overrides = {}) {
     deletedAt: null,
     model: 'balanced',
     errorMessage: null,
+    summaryError: null,
     ...overrides,
   }
 }
@@ -301,29 +304,55 @@ describe('delete forever with notes and moments', () => {
     expect(await listSegmentsForRecording('week8')).toHaveLength(2)
   })
 
+  it('removes the summary and passages too, and leaves other recordings alone', async () => {
+    await saveRecording(makeRecording({ id: 'week9' }))
+    await saveRecording(makeRecording({ id: 'week8' }))
+    for (const recordingId of ['week9', 'week8']) {
+      await saveSummary({
+        recordingId,
+        text: `Summary for ${recordingId}.`,
+        keyPoints: [{ text: 'First point.', isChecked: false }],
+        model: 'Xenova/distilbart-cnn-6-6',
+        wordCount: 3,
+      })
+      await replacePassages(recordingId, 'transcript', [
+        { text: 'Passage text.', startSeconds: 0, vector: new Float32Array([1, 0]) },
+      ])
+    }
+
+    await deleteRecordingForever('week9')
+
+    expect(await getSummary('week9')).toBeUndefined()
+    expect(await getPassages('week9')).toEqual([])
+    expect((await getSummary('week8')).text).toBe('Summary for week8.')
+    expect(await getPassages('week8')).toHaveLength(1)
+  })
+
   it('does nothing when the recording does not exist', async () => {
     await expect(deleteRecordingForever('missing')).resolves.toBeUndefined()
   })
 })
 
 describe('updateRecordingStatus', () => {
-  it('changes status, progress, and the error message, and keeps every other field', async () => {
+  it('changes status, progress, errorMessage, and summaryError, and keeps every other field', async () => {
     await saveRecording(makeRecording({ status: 'queued', progress: 0 }))
     const stored = await updateRecordingStatus('week9', {
-      status: 'failed',
-      progress: 0.5,
-      errorMessage: 'This file could not be read as audio',
+      status: 'transcribed',
+      progress: 1,
+      errorMessage: null,
+      summaryError: 'Summary model could not be loaded',
     })
-    expect(stored.status).toBe('failed')
-    expect(stored.progress).toBe(0.5)
-    expect(stored.errorMessage).toBe('This file could not be read as audio')
+    expect(stored.status).toBe('transcribed')
+    expect(stored.progress).toBe(1)
+    expect(stored.errorMessage).toBeNull()
+    expect(stored.summaryError).toBe('Summary model could not be loaded')
     expect((await getRecording('week9')).title).toBe('Week 9 · Thematic analysis')
   })
 
-  it('refuses fields other than status, progress, and errorMessage', async () => {
+  it('refuses fields other than status, progress, errorMessage, and summaryError', async () => {
     await saveRecording(makeRecording())
     await expect(updateRecordingStatus('week9', { title: 'Renamed' })).rejects.toThrow(
-      /can only set status, progress, errorMessage, got title/
+      /can only set status, progress, errorMessage, summaryError, got title/
     )
     expect((await getRecording('week9')).title).toBe('Week 9 · Thematic analysis')
   })
