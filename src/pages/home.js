@@ -5,6 +5,7 @@ import { sortRecordings } from '../lib/filters.js'
 import { renderRecordingCard } from '../components/recording-card.js'
 import { renderCourseFolder } from '../components/course-folder.js'
 import { renderRecordingTable } from '../components/recording-table.js'
+import { renderOnboarding } from '../components/onboarding.js'
 
 const quickAccessCount = 4
 const recentCount = 6
@@ -41,7 +42,7 @@ function renderSection({ title, link, body }) {
 function renderEmptyHome(onLoadSamples) {
   const status = createElement('p', { className: 'empty-state-status', role: 'status' })
   const button = createElement('button', {
-    className: 'button button-primary',
+    className: 'button button-outline',
     type: 'button',
     text: 'Try with sample lectures',
   })
@@ -76,19 +77,7 @@ function renderEmptyHome(onLoadSamples) {
   // the hidden h1 keeps the tab title as Home, and the one visible heading is the h2
   return createElement('div', { className: 'page page-home page-home-empty' }, [
     createElement('h1', { className: 'visually-hidden', text: 'Home' }),
-    createElement('section', { className: 'empty-state', 'aria-labelledby': 'home-empty-title' }, [
-      createElement('h2', {
-        className: 'page-title',
-        id: 'home-empty-title',
-        text: 'No lectures yet',
-      }),
-      createElement('p', {
-        className: 'page-note',
-        text: 'Recordings stay in this browser, on this device. Nothing is uploaded.',
-      }),
-      button,
-      status,
-    ]),
+    renderOnboarding({ sampleButton: button, status }),
   ])
 }
 

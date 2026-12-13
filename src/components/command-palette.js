@@ -100,6 +100,15 @@ export function buildCommandItems({ courses, recordings, query, navigate }) {
       iconPaths: settingsIconPaths,
       run: () => navigate('#/settings'),
     },
+    {
+      id: 'cmd-about',
+      group: 'Actions',
+      label: 'About Hark',
+      meta: 'Privacy, models, shortcuts',
+      keywords: 'about privacy whisper distilbart minilm shortcuts',
+      iconPaths: searchIconPaths,
+      run: () => navigate('#/about'),
+    },
   ]
 
   for (const action of actions) {

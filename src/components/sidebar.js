@@ -14,6 +14,7 @@ const iconPaths = {
   notes: ['M6 3h8l4 4v14H6z', 'M14 3v4h4', 'M9 12h6', 'M9 16h6'],
   starred: ['M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'],
   trash: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6'],
+  about: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 11v5', 'M12 8h.01'],
   settings: [
     'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
     'M12 2v2.5',
@@ -37,6 +38,7 @@ const mainLinks = [
   { key: 'trash', label: 'Trash', href: '#/trash' },
 ]
 
+const aboutLink = { key: 'about', label: 'About', href: '#/about' }
 const settingsLink = { key: 'settings', label: 'Settings', href: '#/settings' }
 
 const bytesPerKilobyte = 1024
@@ -288,7 +290,7 @@ export function setSidebarActive(sidebarElement, route) {
     const courseLinks = sidebarElement.querySelectorAll('[data-course-id]')
     match = [...courseLinks].find((link) => link.dataset.courseId === route.params?.id) ?? null
   } else {
-    const keys = [...mainLinks, settingsLink].map((link) => link.key)
+    const keys = [...mainLinks, aboutLink, settingsLink].map((link) => link.key)
     if (keys.includes(route.name)) {
       match = sidebarElement.querySelector(`[data-route-key="${route.name}"]`)
     }
@@ -330,6 +332,7 @@ export function renderSidebar({ courses, activeRoute }) {
       courses.map(createCourseItem)
     )
   const settingsList = createElement('ul', { className: 'sidebar-list sidebar-list-bottom' }, [
+    createNavItem(aboutLink),
     createNavItem(settingsLink),
   ])
   const nav = createElement('nav', { className: 'sidebar-nav', 'aria-label': 'Primary' }, [

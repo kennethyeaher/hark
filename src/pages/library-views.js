@@ -4,6 +4,7 @@ import { createElement } from '../lib/dom.js'
 import { formatRecordingCount, formatRelativeDate } from '../lib/format.js'
 import { renderRecordingCard } from '../components/recording-card.js'
 import { renderRecordingTable } from '../components/recording-table.js'
+import { renderEmptyIllustration } from '../components/empty-illustration.js'
 import { listNotes } from '../data/notes.js'
 
 /**
@@ -29,6 +30,7 @@ function renderRecordingCollection({ title, recordings, courses, view, emptyTitl
   let body
   if (sorted.length === 0) {
     body = createElement('div', { className: 'empty-collection' }, [
+      renderEmptyIllustration('drop').element,
       createElement('h2', { className: 'empty-collection-title', text: emptyTitle }),
       createElement('p', { className: 'empty-collection-text', text: emptyText }),
     ])
@@ -125,6 +127,7 @@ export function renderNotes(
       if (entries.length === 0) {
         slot.replaceChildren(
           createElement('div', { className: 'empty-collection' }, [
+            renderEmptyIllustration('summary').element,
             createElement('h2', { className: 'empty-collection-title', text: 'No notes yet' }),
             createElement('p', {
               className: 'empty-collection-text',

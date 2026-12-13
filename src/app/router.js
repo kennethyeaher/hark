@@ -6,6 +6,7 @@ const staticRoutes = {
   notes: 'notes',
   starred: 'starred',
   trash: 'trash',
+  about: 'about',
   settings: 'settings',
   search: 'search',
   new: 'new',

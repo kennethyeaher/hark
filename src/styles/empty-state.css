@@ -1,0 +1,170 @@
+/* arc ui inspired monoline morphing empty state illustration and centered collection cards */
+
+.empty-illo {
+  display: block;
+  flex: none;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.empty-illo-card {
+  fill: var(--color-background);
+  stroke: var(--color-label);
+  stroke-width: 1.5;
+  opacity: 0.88;
+  transform-origin: 84px 64px;
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+}
+
+.empty-illo-row {
+  fill: color-mix(in srgb, var(--color-label) 4%, transparent);
+  stroke: color-mix(in srgb, var(--color-label) 26%, transparent);
+  stroke-width: 1.25;
+  transform-origin: 42px center;
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+}
+
+.empty-illo-badge {
+  transform-origin: 122px 84px;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.empty-illo-badge-circle {
+  fill: var(--color-background);
+  stroke: var(--color-label);
+  stroke-width: 1.5;
+  transition:
+    stroke 200ms ease,
+    fill 200ms ease;
+}
+
+.empty-illo-glyph {
+  stroke: var(--color-label);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform-origin: 122px 84px;
+  transform: scale(0.75);
+  transition:
+    opacity 200ms ease,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* scene specific morphs */
+.empty-illo[data-scene='drop'] .empty-illo-glyph-drop,
+.empty-illo[data-scene='summary'] .empty-illo-glyph-summary,
+.empty-illo[data-scene='search'] .empty-illo-glyph-search,
+.empty-illo[data-scene='caughtUp'] .empty-illo-glyph-caughtUp,
+.empty-illo[data-scene='notFound'] .empty-illo-glyph-notFound {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.empty-illo[data-scene='drop'] .empty-illo-row-2 {
+  transform: scaleX(0.84);
+}
+
+.empty-illo[data-scene='summary'] .empty-illo-card {
+  transform: translateY(-2px);
+}
+
+.empty-illo[data-scene='summary'] .empty-illo-row-1 {
+  transform: scaleX(0.65);
+}
+
+.empty-illo[data-scene='summary'] .empty-illo-badge {
+  transform: translate(4px, -6px);
+}
+
+.empty-illo[data-scene='summary'] .empty-illo-badge-circle {
+  stroke: var(--color-blue);
+}
+
+.empty-illo[data-scene='summary'] .empty-illo-glyph-summary {
+  stroke: var(--color-blue);
+}
+
+.empty-illo[data-scene='search'] .empty-illo-badge {
+  transform: translate(-4px, -2px);
+}
+
+.empty-illo[data-scene='caughtUp'] .empty-illo-badge-circle,
+.empty-illo[data-scene='caughtUp'] .empty-illo-glyph-caughtUp {
+  stroke: var(--color-green);
+}
+
+.empty-illo[data-scene='notFound'] .empty-illo-card {
+  transform: rotate(-2deg);
+  opacity: 0.65;
+}
+
+/* centered empty state card used across Recordings, Starred, Notes, Trash, and Not found */
+.empty-collection {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 520px;
+  margin: 28px auto 0;
+  padding: 40px 28px;
+  text-align: center;
+  background: var(--color-grouped);
+  border: 1px solid var(--color-separator);
+  border-radius: 18px;
+}
+
+.empty-collection-title {
+  margin-top: 6px;
+  color: var(--color-label);
+  font-size: var(--text-18);
+  font-weight: var(--weight-semibold);
+}
+
+.empty-collection-text {
+  max-width: 360px;
+  color: var(--color-secondary-label);
+  font-size: var(--text-14);
+  line-height: 1.5;
+}
+
+.empty-collection .button {
+  margin-top: 8px;
+}
+
+.page-not-found {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 520px;
+  margin: 40px auto 0;
+  padding: 40px 28px;
+  text-align: center;
+  background: var(--color-grouped);
+  border: 1px solid var(--color-separator);
+  border-radius: 18px;
+}
+
+.page-not-found .page-title {
+  margin-top: 12px;
+}
+
+.page-not-found .page-note {
+  max-width: 360px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .empty-illo-card,
+  .empty-illo-row,
+  .empty-illo-badge,
+  .empty-illo-badge-circle,
+  .empty-illo-glyph {
+    transition: none;
+  }
+}

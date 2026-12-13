@@ -64,6 +64,7 @@ describe('renderSidebar', () => {
       '#/course/inst630',
       '#/course/info615',
       '#/course/hcim620',
+      '#/about',
       '#/settings',
     ])
     expect(sidebar.querySelector('.sidebar-brand').getAttribute('href')).toBe('#/')

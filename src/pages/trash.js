@@ -3,6 +3,7 @@
 import { createElement } from '../lib/dom.js'
 import { announce } from '../lib/announce.js'
 import { formatDuration, formatRelativeDate } from '../lib/format.js'
+import { renderEmptyIllustration } from '../components/empty-illustration.js'
 import { deleteRecordingForever, listRecordings, restoreRecording } from '../data/recordings.js'
 
 const defaultServices = {
@@ -117,6 +118,7 @@ export function renderTrash(_params, { courses = [], services = defaultServices 
     if (items.length === 0) {
       listSlot.replaceChildren(
         createElement('div', { className: 'empty-collection' }, [
+          renderEmptyIllustration('caughtUp').element,
           createElement('h2', { className: 'empty-collection-title', text: 'Trash is empty' }),
           createElement('p', {
             className: 'empty-collection-text',

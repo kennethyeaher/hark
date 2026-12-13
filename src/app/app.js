@@ -21,6 +21,7 @@ import { renderTranscribing } from '../pages/transcribing.js'
 import { renderRecording } from '../pages/recording.js'
 import { renderSearch } from '../pages/search.js'
 import { renderSettings } from '../pages/settings.js'
+import { renderAbout } from '../pages/about.js'
 import { renderTrash } from '../pages/trash.js'
 import { renderNotes, renderRecordings, renderStarred } from '../pages/library-views.js'
 import { renderCommandPalette } from '../components/command-palette.js'
@@ -32,6 +33,7 @@ const pageRenderers = {
   transcribe: renderTranscribing,
   recording: renderRecording,
   search: renderSearch,
+  about: renderAbout,
   settings: renderSettings,
   trash: renderTrash,
   recordings: renderRecordings,
