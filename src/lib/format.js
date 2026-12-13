@@ -219,3 +219,29 @@ export function assertCourse(course, caller) {
     throw new TypeError(`${caller} needs course ${course.id} to have a recordingCount of 0 or more`)
   }
 }
+
+/**
+ * format a byte count for storage labels, such as `0 B`, `420 KB`, `14.2 MB`, or `1.4 GB`.
+ * @param {number} bytes byte count, zero or more
+ * @returns {string} readable byte size
+ * @throws {TypeError} when bytes is not a number or is NaN
+ * @throws {RangeError} when bytes is negative or infinite
+ */
+export function formatBytes(bytes) {
+  if (typeof bytes !== 'number' || Number.isNaN(bytes)) {
+    throw new TypeError(`bytes must be a number, got ${String(bytes)}`)
+  }
+  if (!Number.isFinite(bytes) || bytes < 0) {
+    throw new RangeError(`bytes must be finite and not negative, got ${bytes}`)
+  }
+  if (bytes < 1024) return `${Math.round(bytes)} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let value = bytes / 1024
+  let unitIndex = 0
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024
+    unitIndex += 1
+  }
+  const rounded = value >= 100 ? Math.round(value) : Math.round(value * 10) / 10
+  return `${rounded} ${units[unitIndex]}`
+}
