@@ -15,6 +15,10 @@ import { dataEvents } from './data/events.js'
 import { seedSampleLibrary } from './data/seed.js'
 import { renderStorageError } from './pages/storage-error.js'
 import { resumeQueuedRecordings } from './transcription/jobs.js'
+import { initTheme } from './lib/preferences.js'
+
+// apply the saved theme before the first render so the page does not flash the wrong mode
+initTheme()
 
 /**
  * load the library and mount the app, or show the storage error page when indexeddb will not open.
