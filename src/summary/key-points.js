@@ -99,11 +99,13 @@ export function pickKeyPoints(
     throw new TypeError(`pickKeyPoints needs an array of summaries, got ${String(chunkSummaries)}`)
   }
 
-  // gather every sentence with its lecture position
+  // gather every complete sentence with its lecture position, falling back to fragments only if needed
   const candidates = []
   chunkSummaries.forEach((summary, chunkIndex) => {
     const sentences = extractSentences(summary)
-    sentences.forEach((sentence, sentenceIndex) => {
+    const complete = sentences.filter((sentence) => /[.!?]$/.test(sentence))
+    const chosenSentences = complete.length > 0 ? complete : sentences
+    chosenSentences.forEach((sentence, sentenceIndex) => {
       candidates.push({
         text: sentence,
         chunkIndex,

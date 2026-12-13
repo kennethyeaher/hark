@@ -3,8 +3,8 @@
 import { cosineSimilarity } from './cosine.js'
 import { buildSnippet } from './keyword.js'
 
-/** starting cosine threshold for semantic matches; tuned in Task 8 */
-export const defaultSemanticThreshold = 0.4
+/** tuned cosine threshold for semantic matches from the 12 query lecture evaluation */
+export const defaultSemanticThreshold = 0.35
 
 /** maximum timestamp chips shown directly on a search result card */
 export const maxVisibleTimestamps = 3

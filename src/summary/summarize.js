@@ -11,8 +11,9 @@ export const summaryModelId = 'Xenova/distilbart-cnn-6-6'
 export const maxSummaryWords = 150
 
 /**
- * trim a summary to the last complete sentence at or under maxWords. if even the first
- * sentence is longer than maxWords, trim cleanly at the word limit and end with a period.
+ * trim a summary to the last complete sentence at or under maxWords, and drop any trailing
+ * incomplete fragment left when the model hits its token ceiling. if even the first sentence
+ * is longer than maxWords, trim cleanly at the word limit and end with a period.
  * @param {string} text raw summary text
  * @param {number} [maxWords] word ceiling
  * @returns {string} trimmed summary
@@ -20,12 +21,14 @@ export const maxSummaryWords = 150
 export function trimToWordLimit(text, maxWords = maxSummaryWords) {
   const cleaned = text.replace(/\s+/g, ' ').trim()
   if (cleaned === '') return ''
-  if (countWords(cleaned) <= maxWords) return cleaned
 
   const sentences = extractSentences(cleaned)
+  const complete = sentences.filter((sentence) => /[.!?]$/.test(sentence))
+  const pool = complete.length > 0 ? complete : sentences
+
   const kept = []
   let words = 0
-  for (const sentence of sentences) {
+  for (const sentence of pool) {
     const sentenceWords = countWords(sentence)
     if (words + sentenceWords > maxWords) break
     kept.push(sentence)
@@ -132,6 +135,9 @@ export function createSummarizer({ loadPipeline, post }) {
             min_length: minTokens,
             max_length: maxTokens,
             do_sample: false,
+            truncation: true,
+            no_repeat_ngram_size: 3,
+            repetition_penalty: 1.2,
           })
         )
         const text = trimToWordLimit(raw, maxSummaryWords)
@@ -149,22 +155,25 @@ export function createSummarizer({ loadPipeline, post }) {
         return
       }
 
-      // map pass: summarize each chunk to about 60 words
+      // map pass: summarize each chunk to about 50 to 60 words
       const totalParts = chunks.length + 1
       const chunkSummaries = []
       for (let index = 0; index < chunks.length; index += 1) {
         post({ type: 'progress', jobId, completed: index + 1, total: totalParts })
         const rawChunk = readSummaryText(
           await runModel(chunks[index].text, {
-            min_length: 35,
-            max_length: 80,
+            min_length: 30,
+            max_length: 70,
             do_sample: false,
+            truncation: true,
+            no_repeat_ngram_size: 3,
+            repetition_penalty: 1.2,
           })
         )
         if (rawChunk !== '') chunkSummaries.push(rawChunk)
       }
 
-      // reduce pass: combine the chunk summaries into one 100 to 150 word summary
+      // reduce pass: combine the chunk summaries into one concise summary up to 150 words
       post({ type: 'progress', jobId, completed: totalParts, total: totalParts })
       const joined = chunkSummaries.join(' ')
       const rawFinal =
@@ -172,9 +181,12 @@ export function createSummarizer({ loadPipeline, post }) {
           ? ''
           : readSummaryText(
               await runModel(joined, {
-                min_length: 120,
-                max_length: 195,
+                min_length: 90,
+                max_length: 165,
                 do_sample: false,
+                truncation: true,
+                no_repeat_ngram_size: 3,
+                repetition_penalty: 1.2,
               })
             )
       const text = trimToWordLimit(rawFinal, maxSummaryWords)

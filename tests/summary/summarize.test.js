@@ -19,8 +19,11 @@ function makeSegment(count, startSeconds = 0) {
 }
 
 describe('trimToWordLimit', () => {
-  it('keeps short summaries unchanged and trims long ones at the last full sentence', () => {
+  it('keeps short summaries unchanged, drops trailing incomplete fragments, and trims long ones', () => {
     expect(trimToWordLimit('Short summary.', 150)).toBe('Short summary.')
+    expect(trimToWordLimit('First complete sentence. But it can also', 150)).toBe(
+      'First complete sentence.'
+    )
     const sentence = 'This sentence has exactly six words.'
     const fiveSentences = Array.from({ length: 5 }, () => sentence).join(' ')
     // 14 words allows two 6 word sentences (12 words), not three (18 words)
