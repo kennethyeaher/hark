@@ -150,6 +150,15 @@ export function renderSummaryPanel({
     if (state.summary) {
       const children = []
       if (isConfirmingRefresh) children.push(renderRefreshConfirm())
+      if (state.summaryError) {
+        children.push(
+          createElement('p', {
+            className: 'summary-error',
+            role: 'alert',
+            text: state.summaryError,
+          })
+        )
+      }
       children.push(createElement('p', { className: 'summary-text', text: state.summary.text }))
 
       if (Array.isArray(state.summary.keyPoints) && state.summary.keyPoints.length > 0) {

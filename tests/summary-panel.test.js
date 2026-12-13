@@ -101,5 +101,14 @@ describe('renderSummaryPanel', () => {
     )
     panel.element.querySelector('.summary-retry').click()
     expect(onRefresh).toHaveBeenCalledTimes(1)
+
+    // a failed refresh on an existing summary shows the error while keeping the summary text
+    panel.update({
+      summary: structuredClone(sampleSummary),
+      jobState: { phase: 'done' },
+      summaryError: 'Offline during refresh',
+    })
+    expect(panel.element.querySelector('.summary-error').textContent).toBe('Offline during refresh')
+    expect(panel.element.querySelector('.summary-text').textContent).toBe(sampleSummary.text)
   })
 })
