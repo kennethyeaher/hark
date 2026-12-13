@@ -20,7 +20,7 @@
   <a href="#verification">Verification</a>
 </p>
 
-> **Status: in development.** Hark is my final project for INST 630 at the University of Maryland. The design is finished. The app is being built in the order shown in the [roadmap](#roadmap), and this README only claims what is checked off there.
+> **Status: complete for INST 630.** Hark is my final project for INST 630 at the University of Maryland. All six build milestones in the [roadmap](#roadmap) are finished, tested with 925 unit tests in 70 files, and deployed to GitHub Pages.
 
 ---
 
@@ -34,18 +34,18 @@ Hark turns a recording into a searchable, timestamped transcript with a short su
 
 | Feature | How it works | Status |
 |---|---|---|
-| Upload or record a lecture | Drop an mp3, wav, or m4a file, or record with the microphone | Planned |
-| Transcribe on your device | Whisper runs in a Web Worker through Transformers.js | Planned |
-| Timestamped transcript | Click any line to jump the player to that second | Planned |
-| Find in transcript | Keyword search with highlighted matches | Planned |
-| Semantic search across lectures | A sentence embedding model finds the passage even when the words differ | Planned |
-| Summary and key points | A small summarization model writes three to five points you can tick off | Planned |
-| Notes and moments | Write notes next to the transcript and flag moments with a color | Planned |
-| Course colors | Every course owns a color that repeats on cards, folders, rows, and chips | Planned |
-| Export | Markdown, plain text, SRT captions, or everything as a zip | Planned |
-| Works offline after first load | Models and recordings are cached in the browser | Planned |
+| Upload a lecture | Drop an mp3, wav, m4a, or webm file up to 2 hours (microphone recording is deferred) | Done |
+| Transcribe on your device | Whisper runs in a Web Worker through Transformers.js with quiet cut windowing | Done |
+| Timestamped transcript | Click any line to jump the player to that second, or edit transcript text inline | Done |
+| Find in transcript | Keyword search with highlighted matches and `/` shortcut | Done |
+| Semantic search across lectures | Hybrid keyword and MiniLM cosine ranking across transcripts, notes, moments, and summaries | Done |
+| Summary and key points | DistilBART writes a short summary and three to five checkable key points | Done |
+| Notes and moments | Autosaving notes next to the transcript and color tagged moments with undo | Done |
+| Course colors | Every course owns a light and dark color pair checked to WCAG AA | Done |
+| Export | Markdown, plain text, SRT captions, or the full library as a zip archive | Done |
+| Settings, dark mode, and Trash | Light, Dark, and System themes, model defaults, storage breakdown, cache clear, and Trash restore | Done |
 
-**Boundaries are deliberate.** Hark never sends audio or text anywhere. There is no login, no analytics, and no sync. If you clear the browser's site data, the recordings are gone, and the settings page will say so.
+**Boundaries are deliberate.** Hark never sends audio or text anywhere. There is no login, no analytics, and no sync. If you clear the browser's site data, the recordings are gone, and the Settings page shows current storage use and lets you clear cached models or empty Trash.
 
 ## A short walkthrough
 
@@ -108,38 +108,38 @@ Most of the interface uses patterns from *Designing Interfaces* (Tidwell, Brewer
 | Progress card with named steps and a cancel action | Transcription takes minutes; people need to know it is working and that they can stop it | Progress Indicator, Cancelability |
 | Drop zone text explains accepted formats | Say what will work before the user tries | Input Hints |
 
-Two decisions came from accessibility readings rather than the pattern book. The label, secondary label, and blue action colors meet the WCAG 4.5:1 contrast floor on white and on the grouped gray, which is why the app uses a system blue instead of the navy and gold palette I liked more. The first course colors did not all pass, so each course and status color now has two values. The text value meets 4.5:1 and is the only one used for colored text. The shape value meets the 3:1 floor for graphics and colors dots, stripes, folder tiles, and waveforms. A unit test checks every pair against both surfaces. And every control will work from the keyboard, since the transcript itself is the accessibility case for the product.
+Two decisions came from accessibility readings rather than the pattern book. The label, secondary label, and blue action colors meet the WCAG 4.5:1 contrast floor on both primary and grouped surfaces in light mode and dark mode, which is why the app uses a system blue instead of the navy and gold palette I liked more. Each course and status color has a shape value (at least 3:1 for dots, stripes, folder tiles, and waveforms) and a text value (at least 4.5:1 for colored text). A 74 case unit test suite (`tests/contrast.test.js`) checks every light and dark pair against both surfaces. Every control works from the keyboard, with `Space`/`K`, `J`/`L`, `/`, `M`, and `Cmd/Ctrl+K` shortcuts plus a collapsible navigation drawer under 720 px.
 
 ## How the machine learning works
 
 Everything below runs in the browser through [Transformers.js](https://github.com/huggingface/transformers.js). Models download once from the Hugging Face Hub and are cached by the browser.
 
-| Step | Model | Size | Runs in |
+| Step | Model | Download size (q8 wasm) | Runs in |
 |---|---|---|---|
-| Speech to text | `onnx-community/whisper-base` (Fast: tiny, Accurate: small) | about 145 MB | Web Worker |
+| Speech to text | `onnx-community/whisper-base` (Fast: tiny, Accurate: small) | about 80 MB (tiny 45 MB, small 253 MB) | Web Worker |
 | Summary and key points | `Xenova/distilbart-cnn-6-6` | about 300 MB | Web Worker |
 | Semantic search | `Xenova/all-MiniLM-L6-v2` sentence embeddings, cosine similarity in plain JavaScript | about 23 MB | Web Worker |
-| Storage | IndexedDB through `idb` | | Main thread |
+| Storage | IndexedDB (version 4) through `idb` | | Main thread |
 
-Whisper, BART, and MiniLM are released under open licenses. Hark does not fine tune or retrain anything. The honest limits: a one hour lecture takes a few minutes on a recent laptop, longer on an older one, and the summary model works best on clear speech from one speaker.
+Whisper, DistilBART, and MiniLM are released under open licenses, and the ONNX runtime `.wasm` files are bundled with the app so nothing fetches from a third party CDN. Hark does not fine tune or retrain anything.
+
+Measured limits on a Mac in headless Chrome: a 52 minute recording transcribes in about 7 min 14 s with Whisper base (3.19% word error rate), summarizes in about 56 s (peak renderer memory 2.1 GB), and embeds 146 passages in 6 s. Hybrid search at cosine threshold 0.35 lifted top 3 hit rate on a 12 query lecture benchmark from 50% (keyword only) to 75% with zero false positives. Known limits: uploads cap at 2 hours to keep browser memory safe, and `distilbart-cnn-6-6` occasionally introduces news style phrasing on informal spoken lectures.
 
 ## Privacy
 
-Audio, transcripts, notes, and embeddings live in the browser's IndexedDB for the site. Nothing is sent to a server, including Hark's own hosting, which only serves static files. Clearing site data deletes everything. The settings page will show what is stored and let you remove it.
+Audio, transcripts, notes, summaries, and embeddings live in the browser's IndexedDB for the site. Nothing is sent to a server, including Hark's own hosting, which only serves static files. The only external requests are one time model downloads from the Hugging Face Hub, which are cached locally. Clearing site data deletes everything, and the Settings page shows current usage and lets you clear cached models or empty Trash.
 
 ## Class requirements
 
-The routes below are the plan. The [roadmap](#roadmap) shows which ones exist so far.
-
 | Requirement | Where it is met |
 |---|---|
-| Web app built with HTML, CSS, and JavaScript | Vite project, vanilla JavaScript modules, no UI framework |
+| Web app built with HTML, CSS, and JavaScript | Vite 6 project, vanilla JavaScript ES modules, no UI framework |
 | Uses a free or open source AI or ML model | Whisper, DistilBART, and MiniLM through Transformers.js |
-| Home page | `/` library with quick access, courses, and recent recordings |
-| Transcribe page | `/recording/:id` player and transcript |
-| Search page | `/search` keyword and semantic search across lectures |
-| Library page | `/course/:id` and the Recordings, Notes, Starred, and Trash views |
-| About page | `/settings` with the about section, models used, and privacy note |
+| Home page | `#/` library with quick access, courses, and recent recordings |
+| Transcribe page | `#/new` upload sheet, `#/transcribe/:id` progress card, and `#/recording/:id` player and transcript |
+| Search page | `#/search` hybrid keyword and semantic search across lectures |
+| Library pages | `#/course/:id`, `#/recordings`, `#/notes`, `#/starred`, and `#/trash` |
+| About and settings page | `#/settings` with appearance, model defaults, storage, privacy, export, and about |
 
 ## Run locally
 
@@ -167,36 +167,46 @@ npm run lint       # ESLint
 npm run format     # Prettier check
 ```
 
-Right now the suite is one smoke test that mounts the app shell. The table lists the checks each feature will ship with.
+The suite currently has **925 passing tests across 70 test files**, clean ESLint and Prettier runs, and a clean Vite production build.
 
 | Area | How it is checked |
 |---|---|
-| Transcript segmentation and timestamps | Unit tests on the segment builder with fixture output from Whisper |
-| Search ranking | Unit tests on keyword matching and cosine similarity against known vectors |
-| Storage | Unit tests against a fake IndexedDB |
-| Keyboard and contrast | Manual pass with the browser's accessibility tree and a contrast checker |
+| Contrast and themes | 74 unit tests in `tests/contrast.test.js` checking light and dark tokens against WCAG AA |
+| Transcript segmentation and timestamps | Unit tests on quiet cut windowing, phrase collapse, and Whisper segment building plus real audio benchmarks |
+| Summary and search ranking | Unit tests on chunking, key point selection, cosine math, and hybrid ranking plus a 12 query lecture evaluation |
+| Storage | Unit tests against `fake-indexeddb` across schema versions 1 through 4 |
+| Export, settings, shortcuts, and UI | Unit tests for Markdown, plain text, SRT, ZIP archives, preferences, keyboard shortcuts, Trash, and responsive drawer |
 
-Automated checks do not prove full accessibility conformance. Screen reader testing has not started. When it does, it will cover VoiceOver in Safari and Chrome on macOS only.
+Automated checks do not prove full accessibility conformance. A live VoiceOver pass in Safari and Chrome on macOS is still worth running by hand before final grading.
 
 ## Project structure
 
 ```
 hark/
 ├── index.html                 # single html entry
-├── vite.config.js             # base path for github pages
+├── vite.config.js             # base path and local onnx runtime aliases
 ├── eslint.config.js           # lint rules for browser, worker, and test code
 ├── .prettierrc                # formatting rules
 ├── .prettierignore
 ├── .gitignore
 ├── package.json               # scripts and dependencies
 ├── package-lock.json
+├── public/favicon.svg         # hark icon
 ├── src/
-│   ├── main.js                # loads the styles and mounts the app
-│   ├── app/
-│   │   └── app.js             # app shell, a placeholder for now
-│   └── styles/                # design tokens, base styles, components
-├── tests/
-│   └── smoke.test.js          # checks that the app shell mounts
+│   ├── main.js                # entry point, theme init, library load, and resume
+│   ├── app/                   # hash router, app shell, view store, page hooks
+│   ├── audio/                 # waveform peak extraction
+│   ├── components/            # sidebar, topbar, cards, tables, player, panels
+│   ├── data/                  # indexeddb schema (v4) and store modules
+│   ├── lib/                   # dom, contrast, format, preferences, export, zip, shortcuts
+│   ├── pages/                 # home, course, recording, search, settings, trash, library views
+│   ├── pipeline/              # summary and semantic indexing orchestration
+│   ├── player/                # audio playback, active segment sync, transcript find
+│   ├── search/                # minilm worker, keyword search, cosine hybrid ranking
+│   ├── styles/                # design tokens (light and dark), layout, component, and page css
+│   ├── summary/               # distilbart worker, chunking, and key point extraction
+│   └── transcription/         # whisper worker, audio decode, quiet cuts, job queue
+├── tests/                     # 70 vitest test files mirroring src/
 ├── docs/
 │   ├── assets/                # banner
 │   ├── screenshots/           # exported figma screens and process boards
@@ -206,20 +216,18 @@ hark/
 └── README.md
 ```
 
-Folders for pages, ui components, ml workers, and indexeddb access arrive with the milestones in the roadmap.
-
 ## Roadmap
 
-- [ ] Project setup, tokens, and the app shell
-- [ ] Home, course, and library views with sample data
-- [ ] IndexedDB storage for recordings, notes, and moments
-- [ ] Transcription worker with Whisper and the progress card
-- [ ] Recording page with player, transcript, and find in transcript
-- [ ] Summary and key points
-- [ ] Semantic search across lectures
-- [ ] Notes, moments, and export
-- [ ] Settings, dark mode, and keyboard pass
-- [ ] Deploy to GitHub Pages
+- [x] Project setup, tokens, and the app shell
+- [x] Home, course, and library views with sample data
+- [x] IndexedDB storage for recordings, notes, and moments
+- [x] Transcription worker with Whisper and the progress card
+- [x] Recording page with player, transcript, and find in transcript
+- [x] Summary and key points
+- [x] Semantic search across lectures
+- [x] Notes, moments, and export
+- [x] Settings, dark mode, and keyboard pass
+- [x] Deploy to GitHub Pages
 
 ## Source and submission
 
@@ -229,4 +237,4 @@ Built for INST 630 at the University of Maryland, College Park, Fall 2026. Desig
 
 Kenneth Yeaher. MS in Human-Computer Interaction, University of Maryland. [kennethyeaher.github.io](https://kennethyeaher.github.io)
 
-_Last updated 2026-11-18_
+_Last updated 2026-12-12_

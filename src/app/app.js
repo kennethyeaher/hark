@@ -1,10 +1,17 @@
 import { createElement } from '../lib/dom.js'
 import { describeFocus, restoreFocus } from '../lib/focus.js'
+import { bindGlobalShortcuts } from '../lib/shortcuts.js'
 import { startRouter } from './router.js'
 import { renderPlaceholder } from '../pages/placeholder.js'
 import { renderNotFound } from '../pages/not-found.js'
 import { renderSidebar, setSidebarActive } from '../components/sidebar.js'
-import { destroyTopbar, renderTopbar, setSearchQuery } from '../components/topbar.js'
+import {
+  destroyTopbar,
+  renderTopbar,
+  setMenuExpanded,
+  setSearchQuery,
+  setViewToggleVisible,
+} from '../components/topbar.js'
 import { getView, subscribeToView } from './view.js'
 import { getPageHooks, leavePage } from './page-hooks.js'
 import { renderHome } from '../pages/home.js'
@@ -13,6 +20,9 @@ import { renderNewRecordingSheet } from '../pages/new-recording.js'
 import { renderTranscribing } from '../pages/transcribing.js'
 import { renderRecording } from '../pages/recording.js'
 import { renderSearch } from '../pages/search.js'
+import { renderSettings } from '../pages/settings.js'
+import { renderTrash } from '../pages/trash.js'
+import { renderNotes, renderRecordings, renderStarred } from '../pages/library-views.js'
 
 // pages built so far, keyed by route name
 const pageRenderers = {
@@ -21,16 +31,18 @@ const pageRenderers = {
   transcribe: renderTranscribing,
   recording: renderRecording,
   search: renderSearch,
+  settings: renderSettings,
+  trash: renderTrash,
+  recordings: renderRecordings,
+  notes: renderNotes,
+  starred: renderStarred,
 }
 
 // titles for routes whose pages arrive in later milestones
-const placeholderTitles = {
-  recordings: 'Recordings',
-  notes: 'Notes',
-  starred: 'Starred',
-  trash: 'Trash',
-  settings: 'Settings',
-}
+const placeholderTitles = {}
+
+// routes whose layout changes with the grid or list view toggle
+const viewRoutes = new Set(['home', 'course', 'recordings', 'starred'])
 
 const homeRoute = { name: 'home', params: {}, query: {} }
 
@@ -73,12 +85,19 @@ function buildLayout() {
     content.focus()
   })
 
+  const sidebarBackdrop = createElement('div', {
+    className: 'sidebar-backdrop',
+    hidden: true,
+    'aria-hidden': 'true',
+  })
+
   const shell = createElement('div', { className: 'app-shell' }, [
     skipLink,
+    sidebarBackdrop,
     sidebarSlot,
     createElement('div', { className: 'app-main' }, [topbarSlot, content]),
   ])
-  return { shell, sidebarSlot, topbarSlot, content }
+  return { shell, sidebarSlot, sidebarBackdrop, topbarSlot, content }
 }
 
 /**
@@ -132,9 +151,36 @@ export function mountApp(
   const layout = buildLayout()
   let sidebar = renderSidebar({ courses, activeRoute: homeRoute })
   layout.sidebarSlot.append(sidebar)
-  const topbar = renderTopbar()
+  let isMenuOpen = false
+  const topbar = renderTopbar({ onToggleMenu: () => setMenuOpen(!isMenuOpen) })
   layout.topbarSlot.append(topbar)
   root.replaceChildren(layout.shell)
+
+  /**
+   * open or close the narrow viewport sidebar drawer.
+   * @param {boolean} next true to open the drawer
+   * @returns {void}
+   */
+  function setMenuOpen(next) {
+    isMenuOpen = Boolean(next)
+    layout.shell.classList.toggle('is-sidebar-open', isMenuOpen)
+    layout.sidebarBackdrop.hidden = !isMenuOpen
+    setMenuExpanded(topbar, isMenuOpen)
+  }
+
+  /**
+   * close the navigation drawer on escape and return focus to the menu button.
+   * @param {KeyboardEvent} event keydown event
+   * @returns {void}
+   */
+  function handleDrawerEscape(event) {
+    if (event.key !== 'Escape' || !isMenuOpen) return
+    setMenuOpen(false)
+    topbar.querySelector('.topbar-menu-button')?.focus()
+  }
+
+  layout.sidebarBackdrop.addEventListener('click', () => setMenuOpen(false))
+  document.addEventListener('keydown', handleDrawerEscape)
   let currentRoute = null
   // the page on screen, so it can be told when it leaves or updated in place
   let currentPage = null
@@ -157,6 +203,7 @@ export function mountApp(
     currentPage = page
     layout.content.replaceChildren(page)
     setSearchQuery(topbar, route.name === 'search' ? (route.query.q ?? '') : '')
+    setViewToggleVisible(topbar, viewRoutes.has(route.name))
     return page
   }
 
@@ -215,6 +262,7 @@ export function mountApp(
    * @returns {HTMLElement} the page that was rendered, or the sheet
    */
   function showRoute(route) {
+    if (isMenuOpen) setMenuOpen(false)
     if (route.name === 'new') return showSheet(route)
     const wasSheetDismissed = closeSheet()
     backgroundHash = window.location.hash || '#/'
@@ -273,6 +321,9 @@ export function mountApp(
   }
 
   const stopListening = startRouter(showRoute)
+  const stopShortcuts = bindGlobalShortcuts({
+    getSearchInput: () => topbar.querySelector('input[type="search"]'),
+  })
 
   /**
    * stop following hash and view changes, and release the top bar's view subscription.
@@ -280,6 +331,8 @@ export function mountApp(
    */
   function stopRouter() {
     stopListening()
+    stopShortcuts()
+    document.removeEventListener('keydown', handleDrawerEscape)
     closeSheet()
     leavePage(currentPage)
     currentPage = null

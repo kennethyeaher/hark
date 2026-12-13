@@ -4,6 +4,7 @@ import { contrastRatio, parseHexColor, relativeLuminance } from '../src/lib/cont
 
 // the two light surfaces every color has to sit on
 const backgrounds = { background: '#FFFFFF', grouped: '#F5F5F7' }
+const darkBackgrounds = { background: '#000000', grouped: '#1C1C1E' }
 
 // approved light theme values: shapes need 3:1, text needs 4.5:1
 const shapeColors = {
@@ -25,6 +26,28 @@ const textColors = {
   label: '#1D1D1F',
   'secondary label': '#6E6E73',
   blue: '#0B63E5',
+}
+
+// approved dark theme values: shapes need 3:1, text needs 4.5:1 on both dark surfaces
+const darkShapeColors = {
+  indigo: '#7D7AFF',
+  teal: '#40C8E0',
+  orange: '#FF9F0A',
+  pink: '#FF375F',
+  green: '#30D158',
+  red: '#FF453A',
+  'blue soft': '#5A9BFF',
+}
+const darkTextColors = {
+  indigo: '#9B98FF',
+  teal: '#40C8E0',
+  orange: '#FF9F0A',
+  pink: '#FF6482',
+  green: '#30D158',
+  red: '#FF6961',
+  label: '#F5F5F7',
+  'secondary label': '#98989D',
+  blue: '#0A84FF',
 }
 
 describe('contrast math', () => {
@@ -62,34 +85,101 @@ describe('light theme colors', () => {
       })
     }
   }
+
+  it('green text meets 4.5:1 on light green tint', () => {
+    expect(contrastRatio(textColors.green, '#EEF9F1')).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('dark theme colors', () => {
+  for (const [surfaceName, surface] of Object.entries(darkBackgrounds)) {
+    for (const [name, value] of Object.entries(darkShapeColors)) {
+      it(`${name} shape meets 3:1 on dark ${surfaceName}`, () => {
+        expect(contrastRatio(value, surface)).toBeGreaterThanOrEqual(3)
+      })
+    }
+    for (const [name, value] of Object.entries(darkTextColors)) {
+      it(`${name} text meets 4.5:1 on dark ${surfaceName}`, () => {
+        expect(contrastRatio(value, surface)).toBeGreaterThanOrEqual(4.5)
+      })
+    }
+  }
+
+  it('dark blue meets 4.5:1 on dark blue tint and dark green meets 4.5:1 on dark green tint', () => {
+    expect(contrastRatio(darkTextColors.blue, '#081E38')).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(darkTextColors.green, '#102B1B')).toBeGreaterThanOrEqual(4.5)
+  })
 })
 
 describe('tokens.css', () => {
   const css = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8')
-  const lightBlock = css.slice(css.indexOf(':root {'), css.indexOf(':root[data-theme'))
+  const darkIndex = css.indexOf(':root[data-theme')
+  const mediaIndex = css.indexOf('@media (prefers-color-scheme: dark)')
+  const lightBlock = css.slice(css.indexOf(':root {'), darkIndex)
+  const darkBlock = css.slice(darkIndex, mediaIndex)
+  const systemDarkBlock = css.slice(mediaIndex)
 
   /**
-   * read one custom property value from the light theme block.
+   * read one custom property value from a css block.
+   * @param {string} block css source slice
    * @param {string} name property name without the leading dashes
    * @returns {string | undefined} the value, or undefined when it is missing
    */
-  function readToken(name) {
-    return lightBlock.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1]
+  function readToken(block, name) {
+    return block.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1]
   }
 
-  it('uses the approved course shape and text values', () => {
+  it('uses the approved course shape and text values in light mode', () => {
     for (const name of ['indigo', 'teal', 'orange', 'pink']) {
-      expect(readToken(`course-${name}`)?.toLowerCase()).toBe(shapeColors[name].toLowerCase())
-      expect(readToken(`course-${name}-text`)?.toLowerCase()).toBe(textColors[name].toLowerCase())
+      expect(readToken(lightBlock, `course-${name}`)?.toLowerCase()).toBe(
+        shapeColors[name].toLowerCase()
+      )
+      expect(readToken(lightBlock, `course-${name}-text`)?.toLowerCase()).toBe(
+        textColors[name].toLowerCase()
+      )
     }
   })
 
   it('uses the checked soft blue for unplayed waveform bars', () => {
-    expect(readToken('color-blue-soft')?.toLowerCase()).toBe(shapeColors['blue soft'].toLowerCase())
+    expect(readToken(lightBlock, 'color-blue-soft')?.toLowerCase()).toBe(
+      shapeColors['blue soft'].toLowerCase()
+    )
+    expect(readToken(darkBlock, 'color-blue-soft')?.toLowerCase()).toBe(
+      darkShapeColors['blue soft'].toLowerCase()
+    )
   })
 
-  it('uses the approved status text values', () => {
-    expect(readToken('color-green-text')?.toLowerCase()).toBe(textColors.green.toLowerCase())
-    expect(readToken('color-red-text')?.toLowerCase()).toBe(textColors.red.toLowerCase())
+  it('uses the approved status text values in light and dark mode', () => {
+    expect(readToken(lightBlock, 'color-green-text')?.toLowerCase()).toBe(
+      textColors.green.toLowerCase()
+    )
+    expect(readToken(lightBlock, 'color-red-text')?.toLowerCase()).toBe(
+      textColors.red.toLowerCase()
+    )
+    expect(readToken(darkBlock, 'color-green-text')?.toLowerCase()).toBe(
+      darkTextColors.green.toLowerCase()
+    )
+    expect(readToken(darkBlock, 'color-red-text')?.toLowerCase()).toBe(
+      darkTextColors.red.toLowerCase()
+    )
+  })
+
+  it('uses matching approved dark tokens in explicit dark and system dark blocks', () => {
+    const tokens = [
+      ['course-indigo', darkShapeColors.indigo],
+      ['course-indigo-text', darkTextColors.indigo],
+      ['course-teal', darkShapeColors.teal],
+      ['course-teal-text', darkTextColors.teal],
+      ['course-orange', darkShapeColors.orange],
+      ['course-orange-text', darkTextColors.orange],
+      ['course-pink', darkShapeColors.pink],
+      ['course-pink-text', darkTextColors.pink],
+      ['color-blue-tint', '#081e38'],
+      ['color-green-tint', '#102b1b'],
+    ]
+    for (const [token, expected] of tokens) {
+      expect(readToken(darkBlock, token)?.toLowerCase()).toBe(expected.toLowerCase())
+      expect(readToken(systemDarkBlock, token)?.toLowerCase()).toBe(expected.toLowerCase())
+    }
   })
 })

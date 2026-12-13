@@ -79,7 +79,7 @@ describe('topbar search', () => {
 describe('topbar view toggle', () => {
   it('shows the current view as pressed', () => {
     const { topbar } = setup()
-    const [gridButton, listButton] = topbar.querySelectorAll('button')
+    const [gridButton, listButton] = topbar.querySelectorAll('.topbar-toggle-button')
     expect(gridButton.getAttribute('aria-label')).toBe('Grid view')
     expect(gridButton.getAttribute('aria-pressed')).toBe('true')
     expect(listButton.getAttribute('aria-pressed')).toBe('false')
@@ -87,7 +87,7 @@ describe('topbar view toggle', () => {
 
   it('sets the list view on click and calls through to the store', () => {
     const { topbar, store } = setup()
-    const [gridButton, listButton] = topbar.querySelectorAll('button')
+    const [gridButton, listButton] = topbar.querySelectorAll('.topbar-toggle-button')
     listButton.click()
     expect(store.getView()).toBe('list')
     expect(listButton.getAttribute('aria-pressed')).toBe('true')
@@ -96,7 +96,7 @@ describe('topbar view toggle', () => {
 
   it('follows changes from elsewhere until destroyed', () => {
     const { topbar, store } = setup()
-    const listButton = topbar.querySelectorAll('button')[1]
+    const listButton = topbar.querySelectorAll('.topbar-toggle-button')[1]
     store.setView('list')
     expect(listButton.getAttribute('aria-pressed')).toBe('true')
     destroyTopbar(topbar)

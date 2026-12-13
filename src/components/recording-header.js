@@ -20,16 +20,32 @@ export function describeRecordingMeta(recording) {
   return `${formatFullDate(recording.recordedAt)} · ${formatDuration(recording.durationSeconds)}`
 }
 
+const exportChoices = [
+  { format: 'md', label: 'Markdown (.md)' },
+  { format: 'txt', label: 'Plain text (.txt)' },
+  { format: 'srt', label: 'SRT captions (.srt)' },
+]
+
 /**
  * render the header.
  * @param {{ recording: object, course: { id: string, code: string, color: string },
- *   onBack: () => void, onStar: (isStarred: boolean) => void }} options the recording and
- *   its course, and what Back and Star do
+ *   onBack: () => void, onStar: (isStarred: boolean) => void,
+ *   onExport?: (format: 'md' | 'txt' | 'srt') => void,
+ *   onTrash?: () => void, onRestore?: () => void }} options the recording and
+ *   its course, and header action callbacks
  * @returns {{ element: HTMLElement, setRecording: (recording: object) => void,
- *   setStarBusy: (isBusy: boolean) => void }} the header, a way to show a changed recording,
- *   and a way to hold the star while a save runs
+ *   setStarBusy: (isBusy: boolean) => void, destroy: () => void }} the header, a way to show a
+ *   changed recording, a way to hold the star while a save runs, and cleanup for open menus
  */
-export function renderRecordingHeader({ recording, course, onBack, onStar }) {
+export function renderRecordingHeader({
+  recording,
+  course,
+  onBack,
+  onStar,
+  onExport,
+  onTrash,
+  onRestore,
+}) {
   const backButton = createElement(
     'button',
     { type: 'button', className: 'recording-back', 'aria-label': 'Back' },
@@ -55,27 +71,134 @@ export function renderRecordingHeader({ recording, course, onBack, onStar }) {
     onStar(starButton.getAttribute('aria-pressed') !== 'true')
   })
 
-  // aria disabled keeps these focusable, as on recording cards, until Milestone 6 gives them work
+  // export menu
+  const exportMenu = createElement('div', { className: 'action-menu', role: 'menu', hidden: true })
   const exportButton = createElement(
     'button',
     {
       type: 'button',
       className: 'button button-outline button-small recording-export',
-      'aria-disabled': 'true',
-      'aria-label': 'Export, coming soon',
+      'aria-haspopup': 'menu',
+      'aria-expanded': 'false',
     },
     [createIcon(downloadIconPaths, { size: 16 }), 'Export']
   )
+  for (const choice of exportChoices) {
+    const item = createElement('button', {
+      type: 'button',
+      className: 'action-menu-item',
+      role: 'menuitem',
+      text: choice.label,
+    })
+    item.addEventListener('click', () => {
+      closeMenus()
+      onExport?.(choice.format)
+    })
+    exportMenu.append(item)
+  }
+  const exportWrap = createElement('div', { className: 'action-menu-wrap' }, [
+    exportButton,
+    exportMenu,
+  ])
+
+  // overflow menu for trash or restore actions
+  const moreMenu = createElement('div', { className: 'action-menu', role: 'menu', hidden: true })
   const moreButton = createElement(
     'button',
     {
       type: 'button',
       className: 'recording-more',
-      'aria-disabled': 'true',
-      'aria-label': 'More options, coming soon',
+      'aria-label': 'More options',
+      'aria-haspopup': 'menu',
+      'aria-expanded': 'false',
     },
     [createIcon(moreIconPaths, { size: 18 })]
   )
+  const trashMenuItem = createElement('button', {
+    type: 'button',
+    className: 'action-menu-item is-danger',
+    role: 'menuitem',
+    text: 'Move to trash',
+  })
+  trashMenuItem.addEventListener('click', () => {
+    closeMenus()
+    onTrash?.()
+  })
+  const restoreMenuItem = createElement('button', {
+    type: 'button',
+    className: 'action-menu-item',
+    role: 'menuitem',
+    text: 'Restore from trash',
+    hidden: true,
+  })
+  restoreMenuItem.addEventListener('click', () => {
+    closeMenus()
+    onRestore?.()
+  })
+  moreMenu.append(restoreMenuItem, trashMenuItem)
+  const moreWrap = createElement('div', { className: 'action-menu-wrap' }, [moreButton, moreMenu])
+
+  /**
+   * close both header dropdown menus and update aria expanded attributes.
+   * @returns {void}
+   */
+  function closeMenus() {
+    exportMenu.hidden = true
+    exportButton.setAttribute('aria-expanded', 'false')
+    moreMenu.hidden = true
+    moreButton.setAttribute('aria-expanded', 'false')
+  }
+
+  /**
+   * toggle one header menu and close the other.
+   * @param {HTMLElement} button trigger button
+   * @param {HTMLElement} menu dropdown element
+   * @returns {void}
+   */
+  function toggleMenu(button, menu) {
+    const willOpen = menu.hidden
+    closeMenus()
+    if (!willOpen) return
+    menu.hidden = false
+    button.setAttribute('aria-expanded', 'true')
+    const firstItem = menu.querySelector('.action-menu-item:not([hidden])')
+    if (firstItem instanceof HTMLElement) firstItem.focus()
+  }
+
+  exportButton.addEventListener('click', () => toggleMenu(exportButton, exportMenu))
+  moreButton.addEventListener('click', () => toggleMenu(moreButton, moreMenu))
+
+  /**
+   * close open menus on outside click.
+   * @param {MouseEvent} event document click
+   * @returns {void}
+   */
+  function handleDocumentClick(event) {
+    const target = event.target
+    if (!(target instanceof Node)) return
+    if (!exportWrap.contains(target) && !moreWrap.contains(target)) {
+      closeMenus()
+    }
+  }
+
+  /**
+   * close open menus on escape and return focus to the trigger button.
+   * @param {KeyboardEvent} event keydown event
+   * @returns {void}
+   */
+  function handleDocumentKeydown(event) {
+    if (event.key !== 'Escape') return
+    if (!exportMenu.hidden) {
+      closeMenus()
+      exportButton.focus()
+    } else if (!moreMenu.hidden) {
+      closeMenus()
+      moreButton.focus()
+    }
+  }
+
+  document.addEventListener('click', handleDocumentClick)
+  document.addEventListener('keydown', handleDocumentKeydown)
 
   const element = createElement('header', { className: 'recording-header' }, [
     backButton,
@@ -91,17 +214,13 @@ export function renderRecordingHeader({ recording, course, onBack, onStar }) {
       ]),
       title,
     ]),
-    createElement('div', { className: 'recording-actions' }, [
-      starButton,
-      exportButton,
-      moreButton,
-    ]),
+    createElement('div', { className: 'recording-actions' }, [starButton, exportWrap, moreWrap]),
   ])
 
   /**
-   * show the recording's title, meta line, and star state.
-   * @param {{ title: string, recordedAt: Date, durationSeconds: number, isStarred: boolean }} next
-   *   the recording
+   * show the recording's title, meta line, star state, and trash menu item.
+   * @param {{ title: string, recordedAt: Date, durationSeconds: number, isStarred: boolean,
+   *   deletedAt?: Date | null }} next the recording
    * @returns {void}
    */
   function setRecording(next) {
@@ -109,6 +228,9 @@ export function renderRecordingHeader({ recording, course, onBack, onStar }) {
     meta.textContent = describeRecordingMeta(next)
     starButton.setAttribute('aria-pressed', String(next.isStarred))
     starButton.classList.toggle('is-starred', next.isStarred)
+    const isTrashed = Boolean(next.deletedAt)
+    trashMenuItem.hidden = isTrashed
+    restoreMenuItem.hidden = !isTrashed
   }
   setRecording(recording)
 
@@ -123,6 +245,15 @@ export function renderRecordingHeader({ recording, course, onBack, onStar }) {
      */
     setStarBusy(isBusy) {
       isStarBusy = isBusy
+    },
+
+    /**
+     * remove document listeners when the page leaves.
+     * @returns {void}
+     */
+    destroy() {
+      document.removeEventListener('click', handleDocumentClick)
+      document.removeEventListener('keydown', handleDocumentKeydown)
     },
   }
 }

@@ -6,6 +6,7 @@ import { getView, setView, subscribeToView } from '../app/view.js'
 const cleanupByElement = new WeakMap()
 
 const searchIconPaths = ['M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z', 'M20 20l-4-4']
+const menuIconPaths = ['M4 7h16', 'M4 12h16', 'M4 17h16']
 const gridIconPaths = ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z']
 const listIconPaths = ['M9 6h11', 'M9 12h11', 'M9 18h11', 'M4 6h.01', 'M4 12h.01', 'M4 18h.01']
 
@@ -35,9 +36,23 @@ export function renderTopbar({
   navigate = navigateToHash,
   initialQuery = '',
   viewStore = { getView, setView, subscribeToView },
+  onToggleMenu,
 } = {}) {
   if (typeof navigate !== 'function') throw new TypeError('navigate must be a function')
   if (typeof initialQuery !== 'string') throw new TypeError('initialQuery must be a string')
+
+  // menu button shown only on narrow viewports to open the slide over navigation drawer
+  const menuButton = createElement(
+    'button',
+    {
+      className: 'topbar-menu-button',
+      type: 'button',
+      'aria-label': 'Open navigation',
+      'aria-expanded': 'false',
+    },
+    [createIcon(menuIconPaths)]
+  )
+  menuButton.addEventListener('click', () => onToggleMenu?.())
 
   // search form with a hidden label, the field, and a decorative magnifier
   const input = createElement('input', {
@@ -97,9 +112,31 @@ export function renderTopbar({
   updatePressedState(viewStore.getView())
   const unsubscribe = viewStore.subscribeToView(updatePressedState)
 
-  const topbar = createElement('div', { className: 'topbar' }, [form, group])
+  const topbar = createElement('div', { className: 'topbar' }, [menuButton, form, group])
   cleanupByElement.set(topbar, unsubscribe)
   return topbar
+}
+
+/**
+ * show or hide the grid and list view toggle when the current page does not use it.
+ * @param {HTMLElement} topbarElement an element returned by `renderTopbar`
+ * @param {boolean} isVisible true on pages that support grid and list views
+ * @returns {void}
+ */
+export function setViewToggleVisible(topbarElement, isVisible) {
+  const toggle = topbarElement?.querySelector?.('.topbar-toggle')
+  if (toggle instanceof HTMLElement) toggle.hidden = !isVisible
+}
+
+/**
+ * update the aria expanded state on the narrow viewport navigation button.
+ * @param {HTMLElement} topbarElement an element returned by `renderTopbar`
+ * @param {boolean} isOpen true when the navigation drawer is open
+ * @returns {void}
+ */
+export function setMenuExpanded(topbarElement, isOpen) {
+  const button = topbarElement?.querySelector?.('.topbar-menu-button')
+  if (button instanceof HTMLElement) button.setAttribute('aria-expanded', String(Boolean(isOpen)))
 }
 
 /**
