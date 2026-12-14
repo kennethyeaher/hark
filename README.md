@@ -20,7 +20,7 @@
   <a href="#verification">Verification</a>
 </p>
 
-> **Status: complete for INST 630.** Hark is my final project for INST 630 at the University of Maryland. All six build milestones in the [roadmap](#roadmap) are finished, tested with 925 unit tests in 70 files, and deployed to GitHub Pages.
+> **Status: complete for INST 630.** Hark is my final project for INST 630 at the University of Maryland. All six build milestones plus interactive UI polish, an About page, and morphing empty states are finished, tested with 934 unit tests in 74 files, and deployed to GitHub Pages.
 
 ---
 
@@ -36,14 +36,14 @@ Hark turns a recording into a searchable, timestamped transcript with a short su
 |---|---|---|
 | Upload a lecture | Drop an mp3, wav, m4a, or webm file up to 2 hours (microphone recording is deferred) | Done |
 | Transcribe on your device | Whisper runs in a Web Worker through Transformers.js with quiet cut windowing | Done |
-| Timestamped transcript | Click any line to jump the player to that second, or edit transcript text inline | Done |
-| Find in transcript | Keyword search with highlighted matches and `/` shortcut | Done |
+| Timestamped transcript | Click any line or scrub the interactive waveform (with hover timestamp pill) to jump the player, or edit text inline | Done |
+| Find and quick jump | In-transcript find (`/`) plus a `Cmd/Ctrl+K` quick-jump command palette for lectures, courses, theme, and actions | Done |
 | Semantic search across lectures | Hybrid keyword and MiniLM cosine ranking across transcripts, notes, moments, and summaries | Done |
 | Summary and key points | DistilBART writes a short summary and three to five checkable key points | Done |
-| Notes and moments | Autosaving notes next to the transcript and color tagged moments with undo | Done |
+| Notes and moments | Autosaving notes next to the transcript and color tagged moments with a floating Undo toast | Done |
 | Course colors | Every course owns a light and dark color pair checked to WCAG AA | Done |
 | Export | Markdown, plain text, SRT captions, or the full library as a zip archive | Done |
-| Settings, dark mode, and Trash | Light, Dark, and System themes, model defaults, storage breakdown, cache clear, and Trash restore | Done |
+| Onboarding, About, Settings, and Trash | Interactive 3-step onboarding with morphing monoline SVG empty states, dedicated About page, Light/Dark/System themes, storage meter, and Trash restore | Done |
 
 **Boundaries are deliberate.** Hark never sends audio or text anywhere. There is no login, no analytics, and no sync. If you clear the browser's site data, the recordings are gone, and the Settings page shows current storage use and lets you clear cached models or empty Trash.
 
@@ -65,23 +65,33 @@ The interface follows the Library concept from the Figma file: a Google Drive st
 </p>
 
 <details>
+<summary><b>See onboarding and the Cmd+K command palette</b></summary>
+<br>
+<p align="center"><a href="docs/screenshots/onboarding.png"><img src="docs/screenshots/onboarding.png" alt="Interactive first-run onboarding with morphing empty-state illustration and three preview steps" width="100%"></a></p>
+<p align="center"><a href="docs/screenshots/command-palette.png"><img src="docs/screenshots/command-palette.png" alt="Cmd+K quick-jump command palette over the home screen" width="100%"></a></p>
+</details>
+
+<details>
 <summary><b>See the recording page</b></summary>
 <br>
 <p align="center"><a href="docs/screenshots/recording.png"><img src="docs/screenshots/recording.png" alt="Recording page with player, transcript, summary, notes, and moments" width="100%"></a></p>
 </details>
 
 <details>
-<summary><b>See search, courses, the new recording sheet, and settings</b></summary>
+<summary><b>See search, courses, about, trash, new recording sheet, and settings</b></summary>
 <br>
 <p align="center"><a href="docs/screenshots/search.png"><img src="docs/screenshots/search.png" alt="Search results across lectures" width="100%"></a></p>
 <p align="center"><a href="docs/screenshots/course.png"><img src="docs/screenshots/course.png" alt="Course folder page" width="100%"></a></p>
+<p align="center"><a href="docs/screenshots/about.png"><img src="docs/screenshots/about.png" alt="About page with privacy architecture, on-device ML stack, and keyboard shortcuts" width="100%"></a></p>
+<p align="center"><a href="docs/screenshots/trash.png"><img src="docs/screenshots/trash.png" alt="Trash page with centered monoline empty state" width="100%"></a></p>
 <p align="center"><a href="docs/screenshots/new-recording.png"><img src="docs/screenshots/new-recording.png" alt="New recording sheet" width="100%"></a></p>
 <p align="center"><a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" alt="Settings page" width="100%"></a></p>
 </details>
 
 <details>
-<summary><b>See the design process</b></summary>
+<summary><b>See the design process and logo exploration</b></summary>
 <br>
+<p align="center"><a href="docs/screenshots/logo-redesign.png"><img src="docs/screenshots/logo-redesign.png" alt="Four Hark logo redesign directions tested in light and dark mode" width="100%"></a></p>
 <p align="center"><a href="docs/screenshots/information-architecture.png"><img src="docs/screenshots/information-architecture.png" alt="Information architecture diagram" width="100%"></a></p>
 <p align="center"><a href="docs/screenshots/process-inspiration.png"><img src="docs/screenshots/process-inspiration.png" alt="Inspiration board" width="100%"></a></p>
 <p align="center"><a href="docs/screenshots/process-decisions.png"><img src="docs/screenshots/process-decisions.png" alt="Design decisions board" width="100%"></a></p>
@@ -139,7 +149,7 @@ Audio, transcripts, notes, summaries, and embeddings live in the browser's Index
 | Transcribe page | `#/new` upload sheet, `#/transcribe/:id` progress card, and `#/recording/:id` player and transcript |
 | Search page | `#/search` hybrid keyword and semantic search across lectures |
 | Library pages | `#/course/:id`, `#/recordings`, `#/notes`, `#/starred`, and `#/trash` |
-| About and settings page | `#/settings` with appearance, model defaults, storage, privacy, export, and about |
+| About and settings pages | `#/about` privacy architecture, ML benchmarks, and shortcuts, plus `#/settings` for themes, model defaults, storage, and export |
 
 ## Run locally
 
@@ -167,7 +177,7 @@ npm run lint       # ESLint
 npm run format     # Prettier check
 ```
 
-The suite currently has **925 passing tests across 70 test files**, clean ESLint and Prettier runs, and a clean Vite production build.
+The suite currently has **934 passing tests across 74 test files**, clean ESLint and Prettier runs, and a clean Vite production build.
 
 | Area | How it is checked |
 |---|---|
@@ -196,17 +206,17 @@ hark/
 │   ├── main.js                # entry point, theme init, library load, and resume
 │   ├── app/                   # hash router, app shell, view store, page hooks
 │   ├── audio/                 # waveform peak extraction
-│   ├── components/            # sidebar, topbar, cards, tables, player, panels
+│   ├── components/            # sidebar, topbar, cards, tables, player, panels, command palette, onboarding
 │   ├── data/                  # indexeddb schema (v4) and store modules
-│   ├── lib/                   # dom, contrast, format, preferences, export, zip, shortcuts
-│   ├── pages/                 # home, course, recording, search, settings, trash, library views
+│   ├── lib/                   # dom, contrast, format, preferences, export, zip, shortcuts, sliding pills
+│   ├── pages/                 # home, course, recording, search, about, settings, trash, library views
 │   ├── pipeline/              # summary and semantic indexing orchestration
 │   ├── player/                # audio playback, active segment sync, transcript find
 │   ├── search/                # minilm worker, keyword search, cosine hybrid ranking
-│   ├── styles/                # design tokens (light and dark), layout, component, and page css
+│   ├── styles/                # design tokens (light and dark), layout, component, empty state, and page css
 │   ├── summary/               # distilbart worker, chunking, and key point extraction
 │   └── transcription/         # whisper worker, audio decode, quiet cuts, job queue
-├── tests/                     # 70 vitest test files mirroring src/
+├── tests/                     # 74 vitest test files mirroring src/
 ├── docs/
 │   ├── assets/                # banner
 │   ├── screenshots/           # exported figma screens and process boards
@@ -237,4 +247,4 @@ Built for INST 630 at the University of Maryland, College Park, Fall 2026. Desig
 
 Kenneth Yeaher. MS in Human-Computer Interaction, University of Maryland. [kennethyeaher.github.io](https://kennethyeaher.github.io)
 
-_Last updated 2026-12-12_
+_Last updated 2026-12-13_
