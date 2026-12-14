@@ -86,26 +86,25 @@ function createMark() {
     'aria-hidden': 'true',
     focusable: 'false',
   })
-  const group = createSvgElement('g', { transform: 'translate(-72 -86)' })
-  group.append(
+  svg.append(
     createSvgElement('rect', {
-      x: 72,
-      y: 86,
+      x: 0,
+      y: 0,
       width: 128,
       height: 128,
-      rx: 36,
+      rx: 32,
       class: 'sidebar-mark-tile',
     })
   )
-  const bars = [
-    { x: 112, y: 130, height: 40 },
-    { x: 129, y: 113, height: 74 },
-    { x: 146, y: 123, height: 54 },
+  const shapes = [
+    { x: 38, y: 57, width: 52, height: 14, rx: 4 },
+    { x: 29, y: 28, width: 18, height: 72, rx: 9 },
+    { x: 55, y: 44, width: 18, height: 40, rx: 9 },
+    { x: 81, y: 28, width: 18, height: 72, rx: 9 },
   ]
-  for (const bar of bars) {
-    group.append(createSvgElement('rect', { ...bar, width: 14, rx: 4, class: 'sidebar-mark-bar' }))
+  for (const shape of shapes) {
+    svg.append(createSvgElement('rect', { ...shape, class: 'sidebar-mark-bar' }))
   }
-  svg.append(group)
   return svg
 }
 
