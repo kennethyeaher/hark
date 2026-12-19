@@ -20,7 +20,7 @@
   <a href="#verification">Verification</a>
 </p>
 
-> **Status: complete for INST 630.** Hark is my final project for INST 630 at the University of Maryland. All six build milestones plus interactive UI polish, an About page, and morphing empty states are finished, tested with 967 unit tests in 75 files, and deployed to GitHub Pages.
+> **Status: complete for INST 630.** Hark is my final project for INST 630 at the University of Maryland. All six build milestones plus interactive UI polish, an About page, and morphing empty states are finished, tested with 985 unit tests in 76 files, and deployed to GitHub Pages.
 
 ---
 
@@ -39,7 +39,7 @@ Hark turns a recording into a searchable, timestamped transcript with a short su
 | Timestamped transcript | Click any line or scrub the interactive waveform (with hover timestamp pill) to jump the player, or edit text inline | Done |
 | Find and quick jump | In-transcript find (`/`) plus a `Cmd/Ctrl+K` quick-jump command palette for lectures, courses, theme, and actions | Done |
 | Semantic search across lectures | Hybrid keyword and MiniLM cosine ranking across transcripts, notes, moments, and summaries | Done |
-| Summary and key points | DistilBART writes a short summary and three to five checkable key points | Done |
+| Summary and key points | DistilBART writes a 100 to 150 word summary and three to five checkable key points, and sentences that name people or years the lecture never mentions are dropped | Done |
 | Notes and moments | Autosaving notes next to the transcript and color tagged moments with a floating Undo toast | Done |
 | Course colors | Every course owns a light and dark color pair checked to WCAG AA | Done |
 | Export | Markdown, plain text, SRT captions, or the full library as a zip archive | Done |
@@ -133,7 +133,7 @@ Everything below runs in the browser through [Transformers.js](https://github.co
 
 Whisper, DistilBART, and MiniLM are released under open licenses, and the ONNX runtime `.wasm` files are bundled with the app so nothing fetches from a third party CDN. Hark does not fine tune or retrain anything.
 
-Measured limits on a Mac in headless Chrome: a 52 minute recording transcribes in about 7 min 14 s with Whisper base (3.19% word error rate), summarizes in about 56 s (peak renderer memory 2.1 GB), and embeds 146 passages in 6 s. Hybrid search at cosine threshold 0.35 lifted top 3 hit rate on a 12 query lecture benchmark from 50% (keyword only) to 75% with zero false positives. Known limits: uploads cap at 2 hours to keep browser memory safe, and `distilbart-cnn-6-6` occasionally introduces news style phrasing on informal spoken lectures.
+Measured limits on a Mac in headless Chrome: a 52 minute recording transcribes in about 7 min 14 s with Whisper base (3.19% word error rate), summarizes in about 56 s (peak renderer memory 2.1 GB), and embeds 146 passages in 6 s. Hybrid search at cosine threshold 0.35 lifted top 3 hit rate on a 12 query lecture benchmark from 50% (keyword only) to 75% with zero false positives. Known limits: uploads cap at 2 hours to keep browser memory safe, and `distilbart-cnn-6-6` was trained on news, so it can still phrase a lecture like an article or credit a point to the wrong person the lecture did mention. Summaries of 3,000, 8,000, and 15,000 word texts came out at 105, 103, and 112 words.
 
 ## Privacy
 
@@ -177,7 +177,7 @@ npm run lint       # ESLint
 npm run format     # Prettier check
 ```
 
-The suite currently has **967 passing tests across 75 test files**, clean ESLint and Prettier runs, and a clean Vite production build.
+The suite currently has **985 passing tests across 76 test files**, clean ESLint and Prettier runs, and a clean Vite production build.
 
 | Area | How it is checked |
 |---|---|
@@ -214,9 +214,9 @@ hark/
 │   ├── player/                # audio playback, active segment sync, transcript find
 │   ├── search/                # minilm worker, keyword search, cosine hybrid ranking
 │   ├── styles/                # design tokens (light and dark), layout, component, empty state, and page css
-│   ├── summary/               # distilbart worker, chunking, and key point extraction
+│   ├── summary/               # distilbart worker, chunking, grounding, and key point extraction
 │   └── transcription/         # whisper worker, audio decode, quiet cuts, job queue
-├── tests/                     # 75 vitest test files mirroring src/
+├── tests/                     # 76 vitest test files mirroring src/
 ├── docs/
 │   ├── assets/                # banner
 │   ├── screenshots/           # exported figma screens and process boards

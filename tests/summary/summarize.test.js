@@ -129,6 +129,45 @@ describe('createSummarizer', () => {
     expect(done.summary.keyPoints.length).toBeLessThanOrEqual(5)
   })
 
+  it('fills a short reduce result from the chunk summaries and drops invented names', async () => {
+    const messages = []
+    const chunkSentence = (label) =>
+      `Point ${Array.from({ length: 19 }, (_, index) => `${label}${index}`).join(' ')}.`
+    const chunkOutputs = [
+      `${chunkSentence('open')} This was published in September 2015.`,
+      chunkSentence('axial'),
+      chunkSentence('theme'),
+    ]
+    const shortReduce = `John Sutter says coding is hard. ${chunkSentence('reduce')} ${chunkSentence('final')} ${chunkSentence('close')}`
+    let callIndex = 0
+    const runModel = vi.fn(async () => {
+      const text = callIndex < chunkOutputs.length ? chunkOutputs[callIndex] : shortReduce
+      callIndex += 1
+      return [{ summary_text: text }]
+    })
+    const summarizer = createSummarizer({
+      loadPipeline: vi.fn(async () => runModel),
+      post: (message) => messages.push(message),
+    })
+
+    await summarizer.handleMessage({
+      type: 'summarize',
+      jobId: 5,
+      segments: [makeSegment(600, 0), makeSegment(600, 300), makeSegment(600, 600)],
+    })
+
+    const { summary } = messages.find((message) => message.type === 'done')
+    // 60 words from the reduce pass, then two 20 word chunk sentences to reach the floor
+    expect(summary.wordCount).toBe(100)
+    expect(summary.text).not.toContain('John Sutter')
+    expect(summary.text).toContain('open0')
+    expect(summary.text).toContain('axial0')
+    expect(summary.text).not.toContain('theme0')
+    expect(summary.keyPoints.join(' ')).not.toContain('2015')
+    // the reduce pass still sees the chunk summaries without the invented sentence
+    expect(runModel.mock.calls[3][0]).not.toContain('2015')
+  })
+
   it('returns an empty summary without loading the model when the transcript is empty', async () => {
     const messages = []
     const loadPipeline = vi.fn()

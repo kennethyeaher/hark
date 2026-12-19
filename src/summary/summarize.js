@@ -3,6 +3,7 @@
 import { createDownloadTracker } from '../transcription/progress.js'
 import { countWords, splitIntoChunks } from './chunks.js'
 import { extractSentences, pickKeyPoints } from './key-points.js'
+import { collectSourceWords, dropUnsupportedSentences, fillShortSummary } from './grounding.js'
 
 /** hugging face model id used for on device summarization */
 export const summaryModelId = 'Xenova/distilbart-cnn-6-6'
@@ -120,6 +121,8 @@ export function createSummarizer({ loadPipeline, post }) {
       }
 
       const runModel = await getPipeline(jobId)
+      // every name and year in the summary must come from these words
+      const sourceWords = collectSourceWords(chunks.map((chunk) => chunk.text).join(' '))
 
       // a single chunk summarizes directly with no reduce pass
       if (chunks.length === 1) {
@@ -140,7 +143,10 @@ export function createSummarizer({ loadPipeline, post }) {
             repetition_penalty: 1.2,
           })
         )
-        const text = trimToWordLimit(raw, maxSummaryWords)
+        const text = trimToWordLimit(
+          dropUnsupportedSentences(raw, sourceWords).text,
+          maxSummaryWords
+        )
         const keyPoints = pickKeyPoints([text])
         post({
           type: 'done',
@@ -170,10 +176,12 @@ export function createSummarizer({ loadPipeline, post }) {
             repetition_penalty: 1.2,
           })
         )
-        if (rawChunk !== '') chunkSummaries.push(rawChunk)
+        const chunkSummary = dropUnsupportedSentences(rawChunk, sourceWords).text
+        if (chunkSummary !== '') chunkSummaries.push(chunkSummary)
       }
 
-      // reduce pass: combine the chunk summaries into one concise summary up to 150 words
+      // reduce pass: combine the chunk summaries into one summary. the model stops near 75
+      // words whatever it is asked for, so a short result is filled from the chunk summaries
       post({ type: 'progress', jobId, completed: totalParts, total: totalParts })
       const joined = chunkSummaries.join(' ')
       const rawFinal =
@@ -189,7 +197,11 @@ export function createSummarizer({ loadPipeline, post }) {
                 repetition_penalty: 1.2,
               })
             )
-      const text = trimToWordLimit(rawFinal, maxSummaryWords)
+      const reduced = trimToWordLimit(
+        dropUnsupportedSentences(rawFinal, sourceWords).text,
+        maxSummaryWords
+      )
+      const text = fillShortSummary(reduced, chunkSummaries, { maxWords: maxSummaryWords })
       const keyPoints = pickKeyPoints(chunkSummaries.length > 0 ? chunkSummaries : [text])
       post({
         type: 'done',
