@@ -20,7 +20,7 @@
   <a href="#verification">Verification</a>
 </p>
 
-> **Status: complete for INST 630.** Hark is my final project for INST 630 at the University of Maryland. All six build milestones plus interactive UI polish, an About page, and morphing empty states are finished, tested with 985 unit tests in 76 files, and deployed to GitHub Pages.
+> **Status: complete for INST 630.** Hark is my final project for INST 630 at the University of Maryland. All six build milestones plus interactive UI polish, an About page, and morphing empty states are finished, tested with 1,001 unit tests in 77 files, and deployed to GitHub Pages.
 
 ---
 
@@ -41,7 +41,7 @@ Hark turns a recording into a searchable, timestamped transcript with a short su
 | Semantic search across lectures | Hybrid keyword and MiniLM cosine ranking across transcripts, notes, moments, and summaries | Done |
 | Summary and key points | DistilBART writes a 100 to 150 word summary and three to five checkable key points, and sentences that name people or years the lecture never mentions are dropped | Done |
 | Notes and moments | Autosaving notes next to the transcript and color tagged moments with a floating Undo toast | Done |
-| Course colors | Every course owns a light and dark color pair checked to WCAG AA | Done |
+| Courses | Every course owns a light and dark color pair checked to WCAG AA, and a course can be deleted from its page after one confirmation | Done |
 | Export | Markdown, plain text, SRT captions, or the full library as a zip archive | Done |
 | Onboarding, About, Settings, and Trash | Interactive 3-step onboarding with morphing monoline SVG empty states, dedicated About page, Light/Dark/System themes, storage meter, and Trash restore | Done |
 
@@ -177,7 +177,7 @@ npm run lint       # ESLint
 npm run format     # Prettier check
 ```
 
-The suite currently has **985 passing tests across 76 test files**, clean ESLint and Prettier runs, and a clean Vite production build.
+The suite currently has **1,001 passing tests across 77 test files**, clean ESLint and Prettier runs, and a clean Vite production build.
 
 | Area | How it is checked |
 |---|---|
@@ -216,7 +216,7 @@ hark/
 │   ├── styles/                # design tokens (light and dark), layout, component, empty state, and page css
 │   ├── summary/               # distilbart worker, chunking, grounding, and key point extraction
 │   └── transcription/         # whisper worker, audio decode, quiet cuts, job queue
-├── tests/                     # 76 vitest test files mirroring src/
+├── tests/                     # 77 vitest test files mirroring src/
 ├── docs/
 │   ├── assets/                # banner
 │   ├── screenshots/           # exported figma screens and process boards
