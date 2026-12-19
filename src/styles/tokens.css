@@ -25,6 +25,7 @@
   --color-green-tint: #eef9f1;
   --color-red: #d93025;
   --color-on-blue: #ffffff;
+  --color-on-red: #ffffff;
 
   /*
     status text. darker than the shape values so text meets 4.5:1 on both the
@@ -112,6 +113,7 @@
   --color-green: #30d158;
   --color-green-tint: #102b1b;
   --color-red: #ff453a;
+  --color-on-red: #000000;
   --color-green-text: #30d158;
   --color-red-text: #ff6961;
   --course-indigo: #7d7aff;
@@ -140,6 +142,7 @@
     --color-green: #30d158;
     --color-green-tint: #102b1b;
     --color-red: #ff453a;
+    --color-on-red: #000000;
     --color-green-text: #30d158;
     --color-red-text: #ff6961;
     --course-indigo: #7d7aff;
