@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from 'vitest'
-import { renderCourse, clearCourseChoices } from '../src/pages/course.js'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { renderCourse, clearCourseChoices, describeCourseDelete } from '../src/pages/course.js'
 import { buildSampleView } from './sample-library.js'
 
 // a fixed afternoon so the week filter and the dates are stable
@@ -165,6 +165,88 @@ describe('remembered choices and edge cases', () => {
     expect(() => renderCourse({ id: 'hcim605' }, { ...context, courses: noTotal })).toThrow(
       /totalSeconds/
     )
+  })
+})
+
+describe('delete course', () => {
+  /**
+   * render HCIM 605 with fake services and open the confirmation.
+   * @param {object} [services] fakes that replace the defaults
+   * @returns {{ page: HTMLElement, services: object }} the page and the fakes
+   */
+  function openConfirm(services = {}) {
+    const fakes = { deleteCourse: vi.fn(async () => ({ recordingCount: 8 })), navigate: vi.fn() }
+    Object.assign(fakes, services)
+    const page = renderCourse({ id: 'hcim605' }, { ...context, view: 'grid', services: fakes })
+    document.body.replaceChildren(page)
+    page.querySelector('.course-delete').click()
+    return { page, services: fakes }
+  }
+
+  it('words the question by how many recordings go with the course', () => {
+    expect(describeCourseDelete({ code: 'INST 630', recordingCount: 0 })).toBe(
+      'Delete INST 630? Anything from this course in Trash goes too. This cannot be undone.'
+    )
+    expect(describeCourseDelete({ code: 'INST 630', recordingCount: 1 })).toContain(
+      'Delete INST 630 and its 1 recording forever'
+    )
+    expect(describeCourseDelete({ code: 'HCIM 605', recordingCount: 8 })).toContain(
+      'its 8 recordings forever'
+    )
+  })
+
+  it('keeps the confirmation hidden until Delete course is pressed, then focuses it', () => {
+    const page = renderHcim()
+    document.body.replaceChildren(page)
+    const bar = page.querySelector('.course-confirm')
+    expect(bar.hidden).toBe(true)
+    page.querySelector('.course-delete').click()
+    expect(bar.hidden).toBe(false)
+    expect(bar.textContent).toContain('Delete HCIM 605 and its 8 recordings forever')
+    expect(document.activeElement).toBe(bar.querySelector('.button-danger'))
+    expect(bar.querySelector('.button-danger').textContent).toBe('Delete course')
+  })
+
+  it('deletes nothing on Cancel and gives focus back', () => {
+    const { page, services } = openConfirm()
+    page.querySelector('.course-confirm .button-outline').click()
+    expect(page.querySelector('.course-confirm').hidden).toBe(true)
+    expect(services.deleteCourse).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(page.querySelector('.course-delete'))
+  })
+
+  it('deletes the course on confirm and goes Home', async () => {
+    const { page, services } = openConfirm()
+    page.querySelector('.course-confirm .button-danger').click()
+    await vi.waitFor(() => expect(services.navigate).toHaveBeenCalledWith('#/'))
+    expect(services.deleteCourse).toHaveBeenCalledWith('hcim605')
+  })
+
+  it('shows why when the delete fails and stays on the page', async () => {
+    const { page, services } = openConfirm({
+      deleteCourse: vi.fn(async () => {
+        throw new Error('"Lecture 18" is still being transcribed.')
+      }),
+    })
+    const confirm = page.querySelector('.course-confirm .button-danger')
+    confirm.click()
+    await vi.waitFor(() =>
+      expect(page.querySelector('.course-confirm .sheet-error').textContent).toBe(
+        'HCIM 605 could not be deleted: "Lecture 18" is still being transcribed.'
+      )
+    )
+    expect(services.navigate).not.toHaveBeenCalled()
+    expect(confirm.disabled).toBe(false)
+  })
+
+  it('offers Delete course on an empty course too', () => {
+    const emptyCourse = { ...sampleCourses[0], id: 'empty', code: 'inst', recordingCount: 0 }
+    const page = renderCourse(
+      { id: 'empty' },
+      { ...context, courses: [...sampleCourses, emptyCourse], view: 'grid' }
+    )
+    expect(page.querySelector('.course-delete')).not.toBeNull()
+    expect(page.querySelector('.course-confirm').textContent).toContain('Delete inst?')
   })
 })
 

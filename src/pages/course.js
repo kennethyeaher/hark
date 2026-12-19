@@ -1,4 +1,4 @@
-// course page: tinted header, filter chips, sort, and the course's recordings
+// course page: tinted header, filter chips, sort, the course's recordings, and delete course
 
 import { createElement, createIcon } from '../lib/dom.js'
 import { animateActivePill, rememberActivePill } from '../lib/sliding-pill.js'
@@ -12,12 +12,41 @@ import {
 import { renderRecordingCard } from '../components/recording-card.js'
 import { renderRecordingTable } from '../components/recording-table.js'
 import { renderNotFound } from './not-found.js'
+import { deleteCourse } from '../data/courses.js'
+import { announce } from '../lib/announce.js'
 
 const folderIconPaths = [
   'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
 ]
 const plusIconPaths = ['M12 5v14', 'M5 12h14']
 const chevronDownPaths = ['M6 9l6 6 6-6']
+const trashIconPaths = ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6']
+
+// the real data function and navigation; tests pass fakes through the services option
+const defaultServices = {
+  deleteCourse,
+  /**
+   * go to another route.
+   * @param {string} hash the route hash, such as `#/`
+   * @returns {void}
+   */
+  navigate(hash) {
+    window.location.hash = hash
+  },
+}
+
+/**
+ * word the question asked before a course is deleted, so the count of recordings that go
+ * with it is never a surprise.
+ * @param {{ code: string, recordingCount: number }} course the course
+ * @returns {string} the question
+ */
+export function describeCourseDelete(course) {
+  const trashNote = 'Anything from this course in Trash goes too. This cannot be undone.'
+  if (course.recordingCount === 0) return `Delete ${course.code}? ${trashNote}`
+  const recordings = formatRecordingCount(course.recordingCount)
+  return `Delete ${course.code} and its ${recordings} forever, with all audio, transcripts, and notes? ${trashNote}`
+}
 
 // filter and sort per course id, so a grid or list switch redraws the page without resetting them
 const choicesByCourseId = new Map()
@@ -33,10 +62,11 @@ export function clearCourseChoices() {
 /**
  * build the tinted course header with the folder tile, names, totals, and the New recording link.
  * @param {{ code: string, name: string, color: string, recordingCount: number, totalSeconds: number }} course course data
+ * @param {HTMLButtonElement} deleteButton the Delete course button, placed beside New recording
  * @returns {HTMLElement} the header element
  * @throws {TypeError} when the course is missing a field the header reads
  */
-function renderCourseHeader(course) {
+function renderCourseHeader(course, deleteButton) {
   assertCourse(course, 'renderCourse')
   if (typeof course.name !== 'string' || !Number.isFinite(course.totalSeconds)) {
     throw new TypeError(`renderCourse needs course ${course.id} to have a name and totalSeconds`)
@@ -59,14 +89,17 @@ function renderCourseHeader(course) {
         formatDuration(course.totalSeconds),
       ]),
     ]),
-    createElement(
-      'a',
-      {
-        className: 'button button-primary',
-        href: `#/new?course=${encodeURIComponent(course.id)}`,
-      },
-      [createIcon(plusIconPaths), 'New recording']
-    ),
+    createElement('div', { className: 'course-header-actions' }, [
+      deleteButton,
+      createElement(
+        'a',
+        {
+          className: 'button button-primary',
+          href: `#/new?course=${encodeURIComponent(course.id)}`,
+        },
+        [createIcon(plusIconPaths), 'New recording']
+      ),
+    ]),
   ])
   header.style.setProperty('--course-header-color', `var(--course-${course.color})`)
   return header
@@ -75,12 +108,16 @@ function renderCourseHeader(course) {
 /**
  * render the course page for one course id.
  * @param {{ id: string }} params route params with the course id
- * @param {{ courses: object[], recordings: object[], view: 'grid' | 'list', now?: Date }} context
- *   app data, the current view, and the current time
+ * @param {{ courses: object[], recordings: object[], view: 'grid' | 'list', now?: Date,
+ *   services?: typeof defaultServices }} context app data, the current view, the current time,
+ *   and data functions for tests
  * @returns {HTMLElement} the page, or the not found page when the id is unknown
  * @throws {TypeError} when courses or recordings are not arrays, or the course is malformed
  */
-export function renderCourse({ id }, { courses, recordings, view, now = new Date() }) {
+export function renderCourse(
+  { id },
+  { courses, recordings, view, now = new Date(), services = defaultServices }
+) {
   if (!Array.isArray(courses) || !Array.isArray(recordings)) {
     throw new TypeError('renderCourse needs courses and recordings arrays')
   }
@@ -88,7 +125,61 @@ export function renderCourse({ id }, { courses, recordings, view, now = new Date
   if (!course) {
     return renderNotFound({ path: `/course/${id}` })
   }
-  const header = renderCourseHeader(course)
+
+  // delete course asks once inline, since the course and its recordings cannot come back
+  const deleteButton = createElement(
+    'button',
+    { type: 'button', className: 'button button-outline button-danger course-delete' },
+    [createIcon(trashIconPaths, { size: 18 }), 'Delete course']
+  )
+  const confirmBar = createElement('div', {
+    className: 'trash-confirm course-confirm',
+    hidden: true,
+  })
+  const confirmError = createElement('p', { className: 'sheet-error', 'aria-live': 'polite' })
+  const confirmButton = createElement('button', {
+    type: 'button',
+    className: 'button button-danger button-small',
+    text: 'Delete course',
+  })
+  const keepButton = createElement('button', {
+    type: 'button',
+    className: 'button button-outline button-small',
+    text: 'Cancel',
+  })
+  confirmBar.append(
+    createElement('div', { className: 'course-confirm-copy' }, [
+      createElement('span', {
+        className: 'trash-confirm-text',
+        text: describeCourseDelete(course),
+      }),
+      confirmError,
+    ]),
+    createElement('div', { className: 'trash-confirm-actions' }, [confirmButton, keepButton])
+  )
+  deleteButton.addEventListener('click', () => {
+    confirmError.textContent = ''
+    confirmBar.hidden = false
+    confirmButton.focus()
+  })
+  keepButton.addEventListener('click', () => {
+    confirmBar.hidden = true
+    deleteButton.focus()
+  })
+  confirmButton.addEventListener('click', async () => {
+    confirmButton.disabled = true
+    try {
+      await services.deleteCourse(course.id)
+    } catch (error) {
+      confirmError.textContent = `${course.code} could not be deleted: ${error.message}`
+      confirmButton.disabled = false
+      return
+    }
+    choicesByCourseId.delete(course.id)
+    announce(`Deleted ${course.code}`)
+    services.navigate('#/')
+  })
+  const header = renderCourseHeader(course, deleteButton)
   const courseRecordings = recordings.filter((recording) => recording.courseId === course.id)
   const recordingsHeading = createElement('h2', {
     className: 'visually-hidden',
@@ -99,6 +190,7 @@ export function renderCourse({ id }, { courses, recordings, view, now = new Date
   if (courseRecordings.length === 0) {
     return createElement('div', { className: 'page page-course' }, [
       header,
+      confirmBar,
       recordingsHeading,
       createElement('p', {
         className: 'empty-note course-empty',
@@ -192,6 +284,7 @@ export function renderCourse({ id }, { courses, recordings, view, now = new Date
 
   return createElement('div', { className: 'page page-course' }, [
     header,
+    confirmBar,
     recordingsHeading,
     createElement('div', { className: 'course-toolbar' }, [chipGroup, sortControl]),
     results,
