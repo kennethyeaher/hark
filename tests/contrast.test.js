@@ -164,6 +164,15 @@ describe('tokens.css', () => {
     )
   })
 
+  it('keeps the label on a filled red button at 4.5:1 in every theme', () => {
+    for (const block of [lightBlock, darkBlock, systemDarkBlock]) {
+      const label = readToken(block, 'color-on-red')
+      const fill = readToken(block, 'color-red')
+      expect(label).toBeDefined()
+      expect(contrastRatio(label, fill)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
   it('uses matching approved dark tokens in explicit dark and system dark blocks', () => {
     const tokens = [
       ['course-indigo', darkShapeColors.indigo],
@@ -181,5 +190,44 @@ describe('tokens.css', () => {
       expect(readToken(darkBlock, token)?.toLowerCase()).toBe(expected.toLowerCase())
       expect(readToken(systemDarkBlock, token)?.toLowerCase()).toBe(expected.toLowerCase())
     }
+  })
+})
+
+describe('danger button styles', () => {
+  const styles = ['pages', 'settings', 'sheet', 'recording', 'components']
+    .map((name) => readFileSync(new URL(`../src/styles/${name}.css`, import.meta.url), 'utf8'))
+    .join('\n')
+
+  /**
+   * read the declarations of one rule by its exact selector.
+   * @param {string} selector the selector as written in the stylesheet
+   * @returns {string | undefined} the text between the braces, or undefined when missing
+   */
+  function readRule(selector) {
+    const start = styles.indexOf(`\n${selector} {`)
+    if (start === -1) return undefined
+    return styles.slice(styles.indexOf('{', start) + 1, styles.indexOf('}', start))
+  }
+
+  it('gives the filled button a red surface and the on red label, never red on red', () => {
+    const filled = readRule('.button.button-danger')
+    expect(filled).toContain('background: var(--color-red)')
+    expect(filled).toContain('color: var(--color-on-red)')
+    expect(filled).not.toContain('--color-red-text')
+  })
+
+  it('gives outline and plain danger buttons red text on their own surface', () => {
+    for (const selector of [
+      '.button.button-outline.button-danger',
+      '.button.button-plain.button-danger',
+    ]) {
+      const rule = readRule(selector)
+      expect(rule).toContain('color: var(--color-red-text)')
+      expect(rule).not.toContain('background: var(--color-red)')
+    }
+  })
+
+  it('has no second danger rule that could bring the red surface back', () => {
+    expect(readRule('.button-danger')).toBeUndefined()
   })
 })

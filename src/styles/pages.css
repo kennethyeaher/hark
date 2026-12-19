@@ -79,6 +79,26 @@
   letter-spacing: -0.01em;
 }
 
+/* delete course and new recording sit together and wrap under the names on a narrow screen */
+.course-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.course-confirm {
+  margin-top: var(--space-4);
+}
+
+.course-confirm-copy {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
 .course-header-meta {
   margin-top: 2px;
   color: var(--color-secondary-label);
@@ -576,8 +596,38 @@
   background: var(--color-grouped);
 }
 
+/*
+  danger buttons. a filled red button confirms an action that cannot be undone, and its label
+  uses the on red color. outline and plain buttons keep their own surface and take red text.
+*/
 .button.button-danger {
+  color: var(--color-on-red);
+  background: var(--color-red);
+  border: 1px solid transparent;
+}
+
+.button.button-danger:hover {
+  background: color-mix(in srgb, var(--color-red) 88%, #000000);
+}
+
+.button.button-outline.button-danger {
   color: var(--color-red-text);
+  background: var(--color-background);
+  border-color: var(--color-separator);
+}
+
+.button.button-outline.button-danger:hover {
+  background: var(--color-grouped);
+}
+
+.button.button-plain.button-danger {
+  color: var(--color-red-text);
+  background: transparent;
+  border: 0;
+}
+
+.button.button-plain.button-danger:hover {
+  background: var(--color-fill);
 }
 
 .transcribe-footnote {
