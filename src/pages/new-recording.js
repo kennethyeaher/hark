@@ -1,7 +1,8 @@
-// the New recording sheet: pick an audio file, a course, and a model, then start transcribing
+// the New recording sheet: pick an audio file or record one from the microphone, choose a
+// course and a model, then start transcribing
 
 import { createElement, createIcon } from '../lib/dom.js'
-import { courseColors, formatDuration, formatExactDuration } from '../lib/format.js'
+import { courseColors, formatClock, formatDuration, formatExactDuration } from '../lib/format.js'
 import {
   buildRecordingTitle,
   describeAudioLimit,
@@ -17,6 +18,11 @@ import { transcriptionModels } from '../transcription/models.js'
 import { getPreference } from '../lib/preferences.js'
 import { estimateSeconds, formatEstimate } from '../transcription/estimate.js'
 import { enqueueRecording } from '../transcription/jobs.js'
+import {
+  describeMicrophoneError,
+  isMicrophoneSupported,
+  startMicrophoneRecording,
+} from '../audio/microphone.js'
 
 const closeIconPaths = ['M6 6l12 12', 'M18 6L6 18']
 const uploadIconPaths = ['M12 16V5', 'M7 10l5-5 5 5', 'M5 19h14']
@@ -27,6 +33,10 @@ const microphoneIconPaths = [
 ]
 const fileIconPaths = ['M7 3h7l5 5v13H7z', 'M14 3v5h5']
 const lockIconPaths = ['M6 11h12v10H6z', 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3']
+const stopIconPaths = ['M7 7h10v10H7z']
+
+/** how often the clock and the level meter refresh while recording */
+const recorderTickMilliseconds = 200
 
 /** what the file input offers in the browser's picker */
 const acceptedFileTypes = 'audio/*,.m4a,.mp3,.wav,.webm,.ogg'
@@ -43,13 +53,15 @@ const defaultActions = {
   deleteRecordingForever,
   enqueueRecording,
   readAudioDuration,
+  isMicrophoneSupported,
+  startMicrophoneRecording,
 }
 
 /**
  * build one of the two source cards at the top of the sheet.
  * @param {{ title: string, subtitle: string, iconPaths: string[], isSelected: boolean }} options
  *   card text, its icon, and whether it is the chosen source
- * @returns {HTMLButtonElement} the card
+ * @returns {HTMLButtonElement} the card, a toggle button that says whether it is pressed
  */
 function renderSourceCard({ title, subtitle, iconPaths, isSelected }) {
   return createElement(
@@ -57,7 +69,7 @@ function renderSourceCard({ title, subtitle, iconPaths, isSelected }) {
     {
       type: 'button',
       className: `source-card${isSelected ? ' is-selected' : ''}`,
-      'aria-pressed': isSelected ? 'true' : null,
+      'aria-pressed': String(isSelected),
     },
     [
       createElement('span', { className: 'source-card-icon', 'aria-hidden': 'true' }, [
@@ -131,12 +143,16 @@ export function validateNewCourse({ code, name }, courses) {
 
 /**
  * build the estimate line under the model choice.
- * @param {{ durationSeconds: number | null, modelKey: string }} options file length, or null
- *   before a file is picked, and the model choice
+ * @param {{ durationSeconds: number | null, modelKey: string, source?: string }} options file
+ *   length, or null before there is a file, the model choice, and the chosen source
  * @returns {string} the sentence to show
  */
-export function describeEstimate({ durationSeconds, modelKey }) {
-  if (durationSeconds === null) return 'Pick a file to see how long it will take.'
+export function describeEstimate({ durationSeconds, modelKey, source = 'upload' }) {
+  if (durationSeconds === null) {
+    return source === 'microphone'
+      ? 'Finish a recording to see how long it will take.'
+      : 'Pick a file to see how long it will take.'
+  }
   const model = transcriptionModels[modelKey]
   const estimate = formatEstimate(estimateSeconds({ durationSeconds, modelKey }))
   return `${model.label} takes ${estimate} for this file on a laptop. Nothing is uploaded.`
@@ -178,7 +194,12 @@ export function renderNewRecordingSheet({
       : (knownCourses[0]?.id ?? null),
     modelKey: /** @type {string} */ (getPreference('defaultModel')),
     isStarting: false,
+    source: 'upload',
+    recorderPhase: 'idle',
   }
+  // the running microphone recording and the timer that redraws its clock
+  let recorder = null
+  let recorderTimer = null
   // each pick gets a number, so a slow read of an older file cannot overwrite a newer one
   let fileReadNumber = 0
 
@@ -203,7 +224,8 @@ export function renderNewRecordingSheet({
     closeButton,
   ])
 
-  // source cards. upload is the only source for now; record now waits for a later milestone
+  // source cards. record now stays visible but switched off in a browser with no MediaRecorder
+  const canRecord = actions.isMicrophoneSupported()
   const uploadCard = renderSourceCard({
     title: 'Upload audio',
     subtitle: `MP3, WAV, M4A, WebM · up to ${describeAudioLimit()}`,
@@ -212,12 +234,16 @@ export function renderNewRecordingSheet({
   })
   const recordCard = renderSourceCard({
     title: 'Record now',
-    subtitle: 'Coming soon',
+    subtitle: canRecord
+      ? `Use the microphone · up to ${describeAudioLimit()}`
+      : 'Not available in this browser',
     iconPaths: microphoneIconPaths,
     isSelected: false,
   })
-  recordCard.setAttribute('aria-disabled', 'true')
-  recordCard.setAttribute('aria-label', 'Record now, coming soon')
+  if (!canRecord) {
+    recordCard.setAttribute('aria-disabled', 'true')
+    recordCard.setAttribute('aria-label', 'Record now, not available in this browser')
+  }
   const sources = createElement(
     'div',
     { className: 'source-cards', role: 'group', 'aria-label': 'Source' },
@@ -242,7 +268,37 @@ export function renderNewRecordingSheet({
     className: 'sheet-error',
     'aria-live': 'polite',
   })
-  uploadCard.addEventListener('click', () => fileInput.click())
+
+  // recorder panel, shown in place of the drop zone when Record now is the source
+  const recorderContent = createElement('div', { className: 'recorder-content' })
+  const recorderPanel = createElement(
+    'div',
+    { className: 'recorder', role: 'group', 'aria-label': 'Record from the microphone' },
+    [recorderContent]
+  )
+  recorderPanel.hidden = true
+  const recorderClock = createElement('span', { className: 'recorder-clock', role: 'timer' })
+  const recorderLevelFill = createElement('span', { className: 'recorder-level-fill' })
+  const recorderLevel = createElement(
+    'span',
+    { className: 'recorder-level', 'aria-hidden': 'true' },
+    [recorderLevelFill]
+  )
+  const recordStartButton = createElement(
+    'button',
+    { type: 'button', className: 'button button-primary recorder-start' },
+    [createIcon(microphoneIconPaths, { size: 18 }), 'Start recording']
+  )
+  const recordStopButton = createElement(
+    'button',
+    { type: 'button', className: 'button button-primary recorder-stop' },
+    [createIcon(stopIconPaths, { size: 18 }), 'Stop recording']
+  )
+  const recordDiscardButton = createElement('button', {
+    type: 'button',
+    className: 'button button-plain',
+    text: 'Discard',
+  })
 
   // course chips as a radio group, then the inline fields for a new course
   const courseChips = createElement('div', { className: 'course-chips' })
@@ -366,7 +422,7 @@ export function renderNewRecordingSheet({
       createElement('div', { className: 'sheet-body' }, [
         header,
         sources,
-        createElement('div', { className: 'sheet-file' }, [dropZone, fileError]),
+        createElement('div', { className: 'sheet-file' }, [dropZone, recorderPanel, fileError]),
         courseField,
         modelField,
         startError,
@@ -414,6 +470,70 @@ export function renderNewRecordingSheet({
   }
 
   /**
+   * draw the recorder panel for its phase: the start prompt, the wait for permission, the
+   * running clock, or the finished recording. the clock and the meter are redrawn by the
+   * timer, not here, so the Stop button keeps its focus.
+   * @returns {void}
+   */
+  function renderRecorderContent() {
+    if (state.recorderPhase === 'recording' || state.recorderPhase === 'finishing') {
+      const isFinishing = state.recorderPhase === 'finishing'
+      recordStopButton.disabled = isFinishing
+      recordDiscardButton.disabled = isFinishing
+      recorderContent.replaceChildren(
+        createElement('span', { className: 'recorder-live' }, [
+          createElement('span', { className: 'recorder-dot', 'aria-hidden': 'true' }),
+          createElement('span', {
+            className: 'recorder-title',
+            text: isFinishing ? 'Saving the recording' : 'Recording',
+          }),
+          recorderClock,
+        ]),
+        recorderLevel,
+        createElement('span', { className: 'recorder-actions' }, [
+          recordStopButton,
+          recordDiscardButton,
+        ])
+      )
+      return
+    }
+    if (state.recorderPhase === 'requesting') {
+      recorderContent.replaceChildren(
+        createIcon(microphoneIconPaths, { size: 22, className: 'icon dropzone-icon' }),
+        createElement('span', { className: 'dropzone-title', text: 'Waiting for the microphone' }),
+        createElement('span', {
+          className: 'dropzone-hint',
+          text: 'Allow the microphone when the browser asks.',
+        })
+      )
+      return
+    }
+    const hasFile = state.file !== null && state.fileError === null
+    recordStartButton.lastChild.textContent = hasFile ? 'Record again' : 'Start recording'
+    recorderContent.replaceChildren(
+      hasFile
+        ? createElement('span', { className: 'file-chip' }, [
+            createIcon(fileIconPaths, { size: 18 }),
+            renderFileName(state.file.name),
+            createElement('span', {
+              className: 'file-chip-details',
+              text: state.isReadingFile
+                ? 'Reading the file'
+                : `${formatDuration(state.durationSeconds ?? 0)} · ${formatBytes(state.file.size)}`,
+            }),
+          ])
+        : createElement('span', { className: 'dropzone-title', text: 'Record this lecture' }),
+      createElement('span', {
+        className: 'dropzone-hint',
+        text: hasFile
+          ? 'Recording again replaces this one.'
+          : 'The browser asks for the microphone first. The audio stays on this device.',
+      }),
+      recordStartButton
+    )
+  }
+
+  /**
    * draw the course chips and check the selected one.
    * @returns {void}
    */
@@ -437,19 +557,36 @@ export function renderNewRecordingSheet({
    * @returns {void}
    */
   function update() {
+    const isMicrophone = state.source === 'microphone'
+    const isRecorderBusy = state.recorderPhase !== 'idle'
     renderDropContent()
+    renderRecorderContent()
+    dropZone.hidden = isMicrophone
+    recorderPanel.hidden = !isMicrophone
+    for (const [card, isSelected] of [
+      [uploadCard, !isMicrophone],
+      [recordCard, isMicrophone],
+    ]) {
+      card.classList.toggle('is-selected', isSelected)
+      card.setAttribute('aria-pressed', String(isSelected))
+    }
+    // the source cannot change while the microphone is open, so a stray click loses nothing
+    if (isRecorderBusy) uploadCard.setAttribute('aria-disabled', 'true')
+    else uploadCard.removeAttribute('aria-disabled')
     fileError.textContent = state.fileError ?? ''
     if (state.fileError) fileInput.setAttribute('aria-invalid', 'true')
     else fileInput.removeAttribute('aria-invalid')
     estimate.textContent = describeEstimate({
       durationSeconds: state.fileError ? null : state.durationSeconds,
       modelKey: state.modelKey,
+      source: state.source,
     })
     const canStart =
       state.file !== null &&
       state.durationSeconds !== null &&
       state.fileError === null &&
       !state.isReadingFile &&
+      !isRecorderBusy &&
       state.courseId !== null &&
       !state.isStarting
     startButton.disabled = !canStart
@@ -460,9 +597,11 @@ export function renderNewRecordingSheet({
    * audio, has no readable length, or runs past the limit shows why under the drop zone, and
    * nothing is saved.
    * @param {File | undefined} file the file, if one was picked
+   * @param {{ measuredSeconds?: number }} [options] the length timed by the recorder, used
+   *   when the browser cannot read a length from a file it recorded itself
    * @returns {Promise<void>} resolves once the file is shown or rejected
    */
-  async function pickFile(file) {
+  async function pickFile(file, { measuredSeconds } = {}) {
     if (!file) return
     fileReadNumber += 1
     const readNumber = fileReadNumber
@@ -476,7 +615,12 @@ export function renderNewRecordingSheet({
     update()
     // the browser's reason means little to a person, so a failed read turns into null and the
     // message below says the file will not work
-    const durationSeconds = await actions.readAudioDuration(file).catch(() => null)
+    const readSeconds = await actions.readAudioDuration(file).catch(() => null)
+    let durationSeconds = readSeconds ?? measuredSeconds ?? null
+    // a recording that stopped at the limit can run a moment over it, and still counts
+    if (measuredSeconds !== undefined && durationSeconds !== null) {
+      durationSeconds = Math.min(durationSeconds, maxAudioSeconds)
+    }
     if (readNumber !== fileReadNumber) return
     state.isReadingFile = false
     if (durationSeconds === null) {
@@ -488,6 +632,147 @@ export function renderNewRecordingSheet({
     }
     update()
   }
+
+  uploadCard.addEventListener('click', () => {
+    if (uploadCard.getAttribute('aria-disabled') === 'true') return
+    state.source = 'upload'
+    update()
+    fileInput.click()
+  })
+  recordCard.addEventListener('click', () => {
+    if (!canRecord || state.source === 'microphone') return
+    state.source = 'microphone'
+    update()
+  })
+
+  /**
+   * redraw the clock and the level meter, and stop at the length limit.
+   * @returns {void}
+   */
+  function tickRecorder() {
+    if (!recorder) return
+    const elapsedSeconds = Math.max(0, (Date.now() - recorder.startedAt.getTime()) / 1000)
+    recorderClock.textContent = formatClock(Math.min(elapsedSeconds, maxAudioSeconds))
+    const level = recorder.readLevel()
+    recorderLevel.hidden = level === null
+    // the square root lifts quiet speech, which sits low on a linear scale, into view
+    if (level !== null) recorderLevelFill.style.width = `${Math.round(Math.sqrt(level) * 100)}%`
+    // stop a second early, since the recorder writes a little more audio after it is told to stop
+    if (elapsedSeconds >= maxAudioSeconds - 1 && state.recorderPhase === 'recording') {
+      status.textContent = `The recording reached the ${describeAudioLimit()} limit and stopped.`
+      stopRecording()
+    }
+  }
+
+  /**
+   * warn before the tab closes with a recording still in memory.
+   * @param {BeforeUnloadEvent} event the unload event
+   * @returns {void}
+   */
+  function warnBeforeUnload(event) {
+    event.preventDefault()
+  }
+
+  /**
+   * put the recorder back to idle and drop its timer and unload warning.
+   * @returns {void}
+   */
+  function clearRecorder() {
+    clearInterval(recorderTimer)
+    recorderTimer = null
+    recorder = null
+    state.recorderPhase = 'idle'
+    window.removeEventListener('beforeunload', warnBeforeUnload)
+  }
+
+  /**
+   * ask for the microphone and start recording. the finished recording goes through the same
+   * checks as a picked file. a refusal or a failed recording shows why under the panel.
+   * @returns {Promise<void>} resolves once the recording has ended and is shown, or failed
+   */
+  async function startRecording() {
+    if (state.recorderPhase !== 'idle') return
+    fileReadNumber += 1
+    Object.assign(state, {
+      file: null,
+      durationSeconds: null,
+      fileError: null,
+      isReadingFile: false,
+      recorderPhase: 'requesting',
+    })
+    update()
+    let running
+    try {
+      running = await actions.startMicrophoneRecording()
+    } catch (error) {
+      state.recorderPhase = 'idle'
+      state.fileError = describeMicrophoneError(error)
+      update()
+      recordStartButton.focus()
+      return
+    }
+    // the sheet can close while the browser is still asking for permission
+    if (!dialog.isConnected) {
+      running.cancel()
+      return
+    }
+    recorder = running
+    state.recorderPhase = 'recording'
+    window.addEventListener('beforeunload', warnBeforeUnload)
+    update()
+    tickRecorder()
+    recorderTimer = setInterval(tickRecorder, recorderTickMilliseconds)
+    recordStopButton.focus()
+    status.textContent = 'Recording started.'
+
+    let file = null
+    let failure = null
+    try {
+      file = await running.finished
+    } catch (error) {
+      failure = error
+    }
+    // a newer recording, or a closed sheet, has already taken over
+    if (recorder !== running) return
+    const measuredSeconds = Math.max(0, (Date.now() - running.startedAt.getTime()) / 1000)
+    clearRecorder()
+    if (failure) {
+      state.fileError = `The recording could not be saved: ${failure.message}`
+      update()
+    } else if (file) {
+      status.textContent = 'Recording stopped.'
+      await pickFile(file, { measuredSeconds })
+    } else {
+      status.textContent = 'Recording discarded.'
+      state.fileError = null
+      update()
+    }
+    recordStartButton.focus()
+  }
+
+  /**
+   * end the running recording and keep it.
+   * @returns {void}
+   */
+  function stopRecording() {
+    if (!recorder || state.recorderPhase !== 'recording') return
+    state.recorderPhase = 'finishing'
+    update()
+    recorder.stop()
+  }
+
+  /**
+   * end the running recording and throw it away, which also releases the microphone.
+   * @returns {void}
+   */
+  function discardRecording() {
+    if (!recorder) return
+    recorder.cancel()
+  }
+
+  recordStartButton.addEventListener('click', startRecording)
+  recordStopButton.addEventListener('click', stopRecording)
+  recordDiscardButton.addEventListener('click', discardRecording)
 
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0]
@@ -628,6 +913,12 @@ export function renderNewRecordingSheet({
    */
   function dismiss() {
     if (state.isStarting) return
+    // a running recording would be lost, so the sheet stays until it is stopped or discarded
+    if (state.recorderPhase === 'recording' || state.recorderPhase === 'finishing') {
+      state.fileError = 'Stop or discard the recording before closing.'
+      update()
+      return
+    }
     onDismiss()
   }
   closeButton.addEventListener('click', dismiss)
@@ -640,6 +931,13 @@ export function renderNewRecordingSheet({
   // a click on the dialog itself, not its body, landed on the backdrop
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dismiss()
+  })
+  // however the sheet closes, the microphone must not stay open behind it
+  dialog.addEventListener('close', () => {
+    const running = recorder
+    if (!running) return
+    clearRecorder()
+    running.cancel()
   })
 
   renderCourseChips()
