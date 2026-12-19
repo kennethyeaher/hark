@@ -58,7 +58,7 @@
   background: var(--color-fill);
 }
 
-/* source cards: upload is chosen, record now waits for a later milestone */
+/* source cards: a pair of toggle buttons for upload and the microphone */
 .source-cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -188,7 +188,8 @@
   min-width: 0;
   font-size: var(--text-15);
   font-weight: var(--weight-medium);
-  white-space: nowrap;
+  /* pre keeps a space at the split, so a name such as `Dec 18 at 8.51 PM` reads as written */
+  white-space: pre;
 }
 
 /* the start takes the ellipsis and the end with the extension stays, so similar names differ */
@@ -206,6 +207,91 @@
   flex: none;
   color: var(--color-secondary-label);
   font-size: var(--text-14);
+}
+
+/* recorder panel: takes the drop zone's place when the microphone is the source */
+.recorder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 112px;
+  padding: var(--space-5);
+  text-align: center;
+  border: 1.5px solid var(--color-separator);
+  border-radius: var(--radius-card);
+}
+
+.recorder-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.recorder-live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-15);
+  font-weight: var(--weight-medium);
+}
+
+.recorder-dot {
+  width: 10px;
+  height: 10px;
+  background: var(--color-red);
+  border-radius: 50%;
+  animation: recorder-dot-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes recorder-dot-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* tabular digits keep the clock from shifting as the seconds change */
+.recorder-clock {
+  color: var(--color-secondary-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.recorder-level {
+  display: block;
+  width: 200px;
+  max-width: 100%;
+  height: 6px;
+  overflow: hidden;
+  background: var(--color-fill);
+  border-radius: 3px;
+}
+
+.recorder-level-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--color-green);
+  border-radius: 3px;
+  transition: width 0.15s linear;
+}
+
+.recorder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recorder-dot {
+    animation: none;
+  }
+
+  .recorder-level-fill {
+    transition: none;
+  }
 }
 
 .sheet-error {

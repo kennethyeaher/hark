@@ -28,7 +28,52 @@ function createFakeActions() {
     deleteRecordingForever: vi.fn(async () => {}),
     enqueueRecording: vi.fn(async () => {}),
     readAudioDuration: vi.fn(async () => 3480),
+    isMicrophoneSupported: vi.fn(() => true),
+    startMicrophoneRecording: vi.fn(async () => createFakeRecording()),
   }
+}
+
+/**
+ * build a fake running recording that ends when the sheet stops or cancels it.
+ * @returns {object} the recording, with spies on stop and cancel
+ */
+function createFakeRecording() {
+  let finish
+  const startedAt = new Date(Date.now() - 90 * 1000)
+  const file = new File([new Uint8Array(2048)], 'Recording Dec 18 at 8.51 PM.webm', {
+    type: 'audio/webm',
+    lastModified: startedAt.getTime(),
+  })
+  return {
+    startedAt,
+    file,
+    finished: new Promise((resolve) => {
+      finish = resolve
+    }),
+    stop: vi.fn(() => finish(file)),
+    cancel: vi.fn(() => finish(null)),
+    readLevel: vi.fn(() => 0.25),
+  }
+}
+
+/**
+ * choose Record now, press Start recording, and wait for the recorder to be running.
+ * @param {HTMLDialogElement} sheet the sheet
+ * @returns {Promise<object>} the fake running recording
+ */
+async function startRecording(sheet) {
+  sheet.querySelectorAll('.source-card')[1].click()
+  sheet.querySelector('.recorder-start').click()
+  await vi.waitFor(() => expect(sheet.querySelector('.recorder-stop')).not.toBeNull())
+  return actions.startMicrophoneRecording.mock.results.at(-1).value
+}
+
+/**
+ * let the sheet finish the work that follows a stopped or discarded recording.
+ * @returns {Promise<void>} resolves on the next turn of the event loop
+ */
+function settle() {
+  return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
 /**
@@ -153,14 +198,16 @@ describe('renderNewRecordingSheet', () => {
     expect(sheet.querySelector('#new-recording-title').textContent).toBe('New recording')
   })
 
-  it('shows Upload as the chosen source and Record now as disabled but reachable', () => {
+  it('shows Upload as the chosen source and Record now as the other choice', () => {
     const sheet = renderSheet()
     const [upload, record] = sheet.querySelectorAll('.source-card')
     expect(upload.getAttribute('aria-pressed')).toBe('true')
     expect(upload.textContent).toContain('MP3, WAV, M4A, WebM · up to 2 hours')
-    expect(record.getAttribute('aria-disabled')).toBe('true')
-    expect(record.getAttribute('aria-label')).toBe('Record now, coming soon')
-    expect(record.hasAttribute('disabled')).toBe(false)
+    expect(record.getAttribute('aria-pressed')).toBe('false')
+    expect(record.textContent).toContain('Use the microphone · up to 2 hours')
+    expect(record.hasAttribute('aria-disabled')).toBe(false)
+    expect(sheet.querySelector('.dropzone').hidden).toBe(false)
+    expect(sheet.querySelector('.recorder').hidden).toBe(true)
   })
 
   it('preselects the course from the route', () => {
@@ -490,5 +537,165 @@ describe('unsupported files', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(actions.saveRecording).not.toHaveBeenCalled()
     expect(actions.saveAudio).not.toHaveBeenCalled()
+  })
+})
+
+describe('recording from the microphone', () => {
+  it('swaps the drop zone for the recorder when Record now is chosen, and back', () => {
+    const sheet = renderSheet()
+    const [upload, record] = sheet.querySelectorAll('.source-card')
+    record.click()
+    expect(record.getAttribute('aria-pressed')).toBe('true')
+    expect(record.classList.contains('is-selected')).toBe(true)
+    expect(upload.getAttribute('aria-pressed')).toBe('false')
+    expect(sheet.querySelector('.dropzone').hidden).toBe(true)
+    expect(sheet.querySelector('.recorder').hidden).toBe(false)
+    expect(sheet.querySelector('.recorder-start').textContent).toBe('Start recording')
+    expect(sheet.querySelector('.sheet-estimate').textContent).toBe(
+      'Finish a recording to see how long it will take.'
+    )
+    upload.click()
+    expect(upload.getAttribute('aria-pressed')).toBe('true')
+    expect(sheet.querySelector('.dropzone').hidden).toBe(false)
+    expect(sheet.querySelector('.recorder').hidden).toBe(true)
+  })
+
+  it('keeps Record now reachable but off in a browser that cannot record', () => {
+    actions.isMicrophoneSupported.mockReturnValue(false)
+    const sheet = renderSheet()
+    const record = sheet.querySelectorAll('.source-card')[1]
+    expect(record.getAttribute('aria-disabled')).toBe('true')
+    expect(record.getAttribute('aria-label')).toBe('Record now, not available in this browser')
+    expect(record.hasAttribute('disabled')).toBe(false)
+    record.click()
+    expect(sheet.querySelector('.recorder').hidden).toBe(true)
+    expect(actions.startMicrophoneRecording).not.toHaveBeenCalled()
+  })
+
+  it('shows the clock, the level, and Stop while recording, with Start and Upload off', async () => {
+    const sheet = renderSheet()
+    await startRecording(sheet)
+    expect(sheet.querySelector('.recorder-title').textContent).toBe('Recording')
+    expect(sheet.querySelector('.recorder-clock').textContent).toBe('1:30')
+    expect(sheet.querySelector('.recorder-level-fill').style.width).toBe('50%')
+    expect(document.activeElement).toBe(sheet.querySelector('.recorder-stop'))
+    expect(sheet.querySelector('.sheet-start').disabled).toBe(true)
+    expect(sheet.querySelector('.source-card').getAttribute('aria-disabled')).toBe('true')
+    expect(sheet.querySelector('[role="status"]').textContent).toBe('Recording started.')
+  })
+
+  it('keeps a stopped recording as the file, with its length, and saves it on Start', async () => {
+    actions.readAudioDuration.mockResolvedValueOnce(92)
+    const sheet = renderSheet()
+    const running = await startRecording(sheet)
+    sheet.querySelector('.recorder-stop').click()
+    await settle()
+    const chip = sheet.querySelector('.recorder .file-chip')
+    expect(chip.textContent).toContain('Recording Dec 18 at 8.51 PM.webm')
+    expect(chip.textContent).toContain('2 min · 2 KB')
+    expect(sheet.querySelector('.recorder-start').textContent).toBe('Record again')
+    expect(sheet.querySelector('.source-card').hasAttribute('aria-disabled')).toBe(false)
+
+    sheet.querySelector('.sheet-start').click()
+    await vi.waitFor(() => expect(onStart).toHaveBeenCalledWith('recording-1'))
+    expect(actions.saveRecording).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Recording Dec 18 at 8.51 PM',
+        durationSeconds: 92,
+        recordedAt: running.startedAt,
+      })
+    )
+    expect(actions.saveAudio).toHaveBeenCalledWith({
+      recordingId: 'recording-1',
+      blob: running.file,
+    })
+  })
+
+  it('uses the time it measured when the browser cannot read a length', async () => {
+    actions.readAudioDuration.mockRejectedValueOnce(new Error('endless'))
+    const sheet = renderSheet()
+    await startRecording(sheet)
+    sheet.querySelector('.recorder-stop').click()
+    await settle()
+    expect(sheet.querySelector('.sheet-error').textContent).toBe('')
+    expect(sheet.querySelector('.recorder .file-chip').textContent).toContain('2 min')
+    expect(sheet.querySelector('.sheet-start').disabled).toBe(false)
+  })
+
+  it('throws a discarded recording away', async () => {
+    const sheet = renderSheet()
+    const running = await startRecording(sheet)
+    sheet.querySelector('.recorder-actions .button-plain').click()
+    await settle()
+    expect(running.cancel).toHaveBeenCalledTimes(1)
+    expect(sheet.querySelector('.recorder .file-chip')).toBeNull()
+    expect(sheet.querySelector('.recorder-start').textContent).toBe('Start recording')
+    expect(sheet.querySelector('.sheet-start').disabled).toBe(true)
+    expect(sheet.querySelector('[role="status"]').textContent).toBe('Recording discarded.')
+  })
+
+  it('says why when the microphone is refused, and lets the student try again', async () => {
+    actions.startMicrophoneRecording.mockRejectedValueOnce(
+      Object.assign(new Error('denied'), { name: 'NotAllowedError' })
+    )
+    const sheet = renderSheet()
+    sheet.querySelectorAll('.source-card')[1].click()
+    sheet.querySelector('.recorder-start').click()
+    await vi.waitFor(() =>
+      expect(sheet.querySelector('.sheet-error').textContent).toMatch(/not allowed to use/)
+    )
+    expect(sheet.querySelector('.recorder-start')).not.toBeNull()
+    expect(sheet.querySelector('.sheet-start').disabled).toBe(true)
+  })
+
+  it('says why when the recording fails part way', async () => {
+    const failed = createFakeRecording()
+    failed.finished = Promise.reject(new Error('the microphone recorded no audio'))
+    actions.startMicrophoneRecording.mockResolvedValueOnce(failed)
+    const sheet = renderSheet()
+    sheet.querySelectorAll('.source-card')[1].click()
+    sheet.querySelector('.recorder-start').click()
+    await vi.waitFor(() =>
+      expect(sheet.querySelector('.sheet-error').textContent).toBe(
+        'The recording could not be saved: the microphone recorded no audio'
+      )
+    )
+    expect(sheet.querySelector('.recorder-start')).not.toBeNull()
+  })
+
+  it('stays open while recording, so Close and Escape cannot lose the audio', async () => {
+    const sheet = renderSheet()
+    await startRecording(sheet)
+    sheet.querySelector('.sheet-close').click()
+    sheet.dispatchEvent(new Event('cancel', { cancelable: true }))
+    expect(onDismiss).not.toHaveBeenCalled()
+    expect(sheet.querySelector('.sheet-error').textContent).toBe(
+      'Stop or discard the recording before closing.'
+    )
+  })
+
+  it('releases the microphone if the dialog closes anyway', async () => {
+    const sheet = renderSheet()
+    const running = await startRecording(sheet)
+    sheet.dispatchEvent(new Event('close'))
+    expect(running.cancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels a recording that starts after the sheet was removed', async () => {
+    let grant
+    actions.startMicrophoneRecording.mockReturnValueOnce(
+      new Promise((resolve) => {
+        grant = resolve
+      })
+    )
+    const sheet = renderSheet()
+    sheet.querySelectorAll('.source-card')[1].click()
+    sheet.querySelector('.recorder-start').click()
+    expect(sheet.querySelector('.recorder').textContent).toContain('Waiting for the microphone')
+    sheet.remove()
+    const late = createFakeRecording()
+    grant(late)
+    await settle()
+    expect(late.cancel).toHaveBeenCalledTimes(1)
   })
 })

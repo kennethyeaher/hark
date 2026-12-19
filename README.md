@@ -20,7 +20,7 @@
   <a href="#verification">Verification</a>
 </p>
 
-> **Status: complete for INST 630.** Hark is my final project for INST 630 at the University of Maryland. All six build milestones plus interactive UI polish, an About page, and morphing empty states are finished, tested with 934 unit tests in 74 files, and deployed to GitHub Pages.
+> **Status: complete for INST 630.** Hark is my final project for INST 630 at the University of Maryland. All six build milestones plus interactive UI polish, an About page, and morphing empty states are finished, tested with 967 unit tests in 75 files, and deployed to GitHub Pages.
 
 ---
 
@@ -34,7 +34,7 @@ Hark turns a recording into a searchable, timestamped transcript with a short su
 
 | Feature | How it works | Status |
 |---|---|---|
-| Upload a lecture | Drop an mp3, wav, m4a, or webm file up to 2 hours (microphone recording is deferred) | Done |
+| Upload or record a lecture | Drop an mp3, wav, m4a, or webm file up to 2 hours, or record from the microphone in the New recording sheet | Done |
 | Transcribe on your device | Whisper runs in a Web Worker through Transformers.js with quiet cut windowing | Done |
 | Timestamped transcript | Click any line or scrub the interactive waveform (with hover timestamp pill) to jump the player, or edit text inline | Done |
 | Find and quick jump | In-transcript find (`/`) plus a `Cmd/Ctrl+K` quick-jump command palette for lectures, courses, theme, and actions | Done |
@@ -50,7 +50,7 @@ Hark turns a recording into a searchable, timestamped transcript with a short su
 ## A short walkthrough
 
 1. Open Hark and click **New**.
-2. Drop a lecture file onto the sheet, pick the course, and leave the model on **Balanced**.
+2. Drop a lecture file onto the sheet, or choose **Record now** to record from the microphone. Pick the course and leave the model on **Balanced**.
 3. Click **Start transcribing**. A progress card shows the model loading, the audio being transcribed, and the summary being written. You can keep using the library while it runs.
 4. When it finishes, the recording page opens. The transcript sits in the middle, the summary and your notes sit on the right.
 5. Type a phrase in **Find in transcript** to highlight matches, or use the search bar at the top to search every lecture you have.
@@ -177,7 +177,7 @@ npm run lint       # ESLint
 npm run format     # Prettier check
 ```
 
-The suite currently has **934 passing tests across 74 test files**, clean ESLint and Prettier runs, and a clean Vite production build.
+The suite currently has **967 passing tests across 75 test files**, clean ESLint and Prettier runs, and a clean Vite production build.
 
 | Area | How it is checked |
 |---|---|
@@ -205,7 +205,7 @@ hark/
 ├── src/
 │   ├── main.js                # entry point, theme init, library load, and resume
 │   ├── app/                   # hash router, app shell, view store, page hooks
-│   ├── audio/                 # waveform peak extraction
+│   ├── audio/                 # waveform peak extraction and microphone recording
 │   ├── components/            # sidebar, topbar, cards, tables, player, panels, command palette, onboarding
 │   ├── data/                  # indexeddb schema (v4) and store modules
 │   ├── lib/                   # dom, contrast, format, preferences, export, zip, shortcuts, sliding pills
@@ -216,7 +216,7 @@ hark/
 │   ├── styles/                # design tokens (light and dark), layout, component, empty state, and page css
 │   ├── summary/               # distilbart worker, chunking, and key point extraction
 │   └── transcription/         # whisper worker, audio decode, quiet cuts, job queue
-├── tests/                     # 74 vitest test files mirroring src/
+├── tests/                     # 75 vitest test files mirroring src/
 ├── docs/
 │   ├── assets/                # banner
 │   ├── screenshots/           # exported figma screens and process boards
@@ -247,4 +247,4 @@ Built for INST 630 at the University of Maryland, College Park, Fall 2026. Desig
 
 Kenneth Yeaher. MS in Human-Computer Interaction, University of Maryland. [kennethyeaher.github.io](https://kennethyeaher.github.io)
 
-_Last updated 2026-12-13_
+_Last updated 2026-12-18_
